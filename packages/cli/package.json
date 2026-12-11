@@ -1,0 +1,24 @@
+{
+  "name": "@specforge/cli",
+  "version": "0.1.0",
+  "description": "Interactive CLI for SpecForge: Customer Signals -> Insights -> Requirements -> PRD -> SDD -> Coding-Agent Tasks.",
+  "type": "module",
+  "main": "./dist/bin.js",
+  "bin": {
+    "specforge": "./dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "^7.4.0",
+    "@specforge/core": "*",
+    "commander": "^13.1.0",
+    "picocolors": "^1.1.1"
+  }
+}

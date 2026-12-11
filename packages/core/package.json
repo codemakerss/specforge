@@ -1,0 +1,30 @@
+{
+  "name": "@specforge/core",
+  "version": "0.1.0",
+  "description": "Headless TypeScript engine for SpecForge: Customer Signals -> Insights -> Requirements -> PRD -> SDD -> Coding-Agent Tasks.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^1.2.0",
+    "@ai-sdk/google": "^1.2.0",
+    "@ai-sdk/openai": "^1.3.0",
+    "@ai-sdk/openai-compatible": "^0.2.0",
+    "ai": "^4.3.0",
+    "zod": "^3.24.2"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "projectName": "FocusFlow",
+  "description": "Automated deep-work protection with safe urgent break-glass and privacy-first team focus analytics for distributed engineering teams.",
+  "inputsDir": "inputs",
+  "outputDir": "specs",
+  "llm": {
+    "provider": "mock",
+    "model": "specforge-demo-v1",
+    "temperature": 0.2
+  },
+  "critique": {
+    "enabled": true,
+    "maxAutoRevisions": 1
+  },
+  "targetStackHint": "TypeScript + Fastify + PostgreSQL + Redis/BullMQ + Next.js"
+}

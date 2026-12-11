@@ -1,2 +1,165 @@
-# specforge
-PM-to-SDD
+# SpecForge
+
+**Turn raw customer signals into validated Requirements, PRDs, Software Design Documents (SDDs), and Coding-Agent Tasks—with Human-in-the-Loop gates, Red-Team critique, and deterministic end-to-end traceability.**
+
+Built in strict TypeScript with a headless core engine (`@specforge/core`) and an interactive CLI (`@specforge/cli`), powered by the [Vercel AI SDK](https://sdk.vercel.ai/) (Google Gemini, OpenAI, Anthropic, Ollama/OpenAI-compatible, plus a zero-API-key Demo provider).
+
+---
+
+## Why SpecForge?
+
+Prompting a generic chat UI to "write a PRD and design doc" usually produces ungrounded fluff, invented scope, and disconnected engineering docs. **SpecForge** fixes this with a structured, auditable engineering workflow:
+
+| Capability | What It Does |
+| :--- | :--- |
+| **5-Stage Greenfield Pipeline** | `Signals (SIG)` → `Customer Insights (INS)` → `Requirements (REQ)` → `PRD` → `SDD (COMP/ADR/API/MODEL)` → `Tasks (TASK)` |
+| **Interactive HITL Gates** | Pauses between stages for clarifying Q&A, approval, revision with PM feedback, or pause & resume (`specforge resume`) |
+| **Red-Team Critique Board** | Reviews every draft through **Staff Engineer**, **Security & Privacy**, and **UX Advocate** lenses, auto-revising blockers before human sign-off |
+| **Deterministic Traceability** | Pure TypeScript verifier (zero LLM cost) catches broken IDs, orphan requirements, missing PRD/SDD coverage, and cyclic task dependencies |
+| **Coding-Agent Handoff** | Exports vertical-slice `tasks.md`, `github-issues.json`, and `CODING_AGENT_HANDOFF.md` prompt packs ready for coding agents |
+| **Zero-Key Demo Mode** | Try the entire end-to-end workflow immediately with `specforge demo` — no API key required |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TD
+    IN["Customer Notes (.md, .txt, .csv, .json)"] --> ING["Ingestion -> SIG-xxx"]
+    ING --> D["1. Discovery Agent -> INS-xxx"]
+    D --> C1["Red-Team Critique + Auto-Revise"] --> G1{"HITL Gate 1"}
+    G1 --> R["2. Requirements Agent -> REQ-xxx"]
+    R --> C2["Red-Team Critique + Auto-Revise"] --> G2{"HITL Gate 2"}
+    G2 --> QA1["Clarifying Q&A"] --> P["3. PRD Agent -> PRD"]
+    P --> C3["Red-Team Critique + Auto-Revise"] --> G3{"HITL Gate 3"}
+    G3 --> QA2["Technical Q&A"] --> S["4. SDD Agent -> ADRs, APIs, Models"]
+    S --> C4["Red-Team Critique + Auto-Revise"] --> G4{"HITL Gate 4"}
+    G4 --> T["5. Decomposer Agent -> TASK-xxx"]
+    T --> V["Deterministic Traceability Verifier"]
+    V --> OUT["specs/*.md + traceability.md + github-issues.json"]
+```
+
+### Monorepo Layout
+
+- `packages/core` (`@specforge/core`) — UI-agnostic TypeScript engine: Zod schemas, multi-LLM provider adapter, stage agents, Red-Team critic, deterministic traceability verifier, Markdown/GitHub renderers, and stateful orchestrator.
+- `packages/cli` (`@specforge/cli`) — Interactive terminal CLI implementing the `GateHandler` protocol.
+- `examples/focusflow` — Sample greenfield project with realistic customer discovery interviews, support tickets, and market signals.
+
+---
+
+## Quick Start
+
+### 1. Install & Build
+
+```bash
+git clone https://github.com/codemakerss/specforge.git
+cd specforge
+npm install
+npm run build
+```
+
+### 2. Try Zero-Key Demo Mode (30 seconds)
+
+Run the full interactive workflow on the bundled **FocusFlow** project without configuring any API keys:
+
+```bash
+# Interactive mode (walks through clarifying Q&A and HITL approval gates)
+node packages/cli/dist/bin.js demo
+
+# Or non-interactive auto mode
+npm run demo
+```
+
+Inspect the generated specs inside `focusflow-demo/specs/`:
+- `insights.md` — JTBD insights & verbatim customer evidence
+- `requirements.md` — RICE/MoSCoW requirements, solution options & Gherkin acceptance criteria
+- `prd.md` — Product Requirements Document with Mermaid user flows & KPIs
+- `sdd.md` — Software Design Document with Architecture/Sequence diagrams, ADRs, API contracts & Data Models
+- `tasks.md` & `github-issues.json` — Vertical-slice engineering tasks & coding-agent prompts
+- `traceability.md` — Full `SIG -> INS -> REQ -> PRD -> SDD -> TASK` coverage matrix
+
+### 3. Run on Your Own Greenfield Product
+
+```bash
+# Initialize a project workspace
+node packages/cli/dist/bin.js init my-product --provider google --model gemini-2.5-pro
+cd my-product
+
+# Add your customer interviews, tickets, or notes (.md, .txt, .csv, .json) to inputs/
+# Set your provider API key
+export GOOGLE_GENERATIVE_AI_API_KEY="your-key"
+
+# Run the interactive pipeline
+node ../packages/cli/dist/bin.js run
+```
+
+---
+
+## Supported LLM Providers
+
+Configure in `specforge.config.json` or override via `--provider` and `--model`:
+
+| Provider | `--provider` | Default Env Var | Example `--model` |
+| :--- | :--- | :--- | :--- |
+| **Google Gemini** | `google` | `GOOGLE_GENERATIVE_AI_API_KEY` (or `GEMINI_API_KEY`) | `gemini-2.5-pro`, `gemini-2.5-flash` |
+| **OpenAI** | `openai` | `OPENAI_API_KEY` | `gpt-4o`, `o3-mini` |
+| **Anthropic** | `anthropic` | `ANTHROPIC_API_KEY` | `claude-3-7-sonnet-latest` |
+| **Ollama / OpenAI-Compatible** | `openai-compatible` | `OPENAI_COMPATIBLE_BASE_URL` (default `http://localhost:11434/v1`) | `llama3.1`, `qwen2.5-coder` |
+| **Zero-Key Demo** | `mock` | *(none)* | `specforge-demo-v1` |
+
+---
+
+## CLI Reference
+
+```bash
+specforge init [dir]                  # Create starter specforge.config.json and inputs/
+specforge demo [--auto] [--dir path]  # Run bundled FocusFlow demo with zero API keys
+specforge run [--from stage] [--to stage] [--auto] [--no-critique] [--provider p] [--model m]
+specforge resume [--auto]             # Resume from the last paused or incomplete gate
+specforge status                      # Display stage completion and traceability coverage
+specforge verify [--json]             # Run deterministic traceability check (CI-friendly exit codes)
+specforge export [--coding-agent-pack]# Re-render specs, github-issues.json & CODING_AGENT_HANDOFF.md
+```
+
+---
+
+## Programmatic SDK Usage (`@specforge/core`)
+
+Because `@specforge/core` decouples orchestration from terminal I/O via `GateHandler`, you can embed SpecForge into a Web UI, Slack bot, or CI pipeline:
+
+```ts
+import {
+  ProjectConfigSchema,
+  createAutoApproveGateHandler,
+  createProvider,
+  runPipeline,
+} from '@specforge/core';
+
+const config = ProjectConfigSchema.parse({
+  projectName: 'MyProduct',
+  llm: { provider: 'google', model: 'gemini-2.5-pro' },
+});
+
+const result = await runPipeline({
+  projectDir: './my-product',
+  config,
+  provider: createProvider(config.llm),
+  gateHandler: createAutoApproveGateHandler(),
+});
+
+console.log('Traceability passed:', result.traceability.passed);
+```
+
+---
+
+## Development & Testing
+
+```bash
+npm run typecheck   # Strict TypeScript check across all workspaces
+npm run build       # Build @specforge/core and @specforge/cli
+npm test            # Run Vitest unit & end-to-end pipeline suite
+```
+
+## License
+
+MIT — see [LICENSE](./LICENSE).
