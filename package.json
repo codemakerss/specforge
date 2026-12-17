@@ -1,8 +1,8 @@
 {
   "name": "specforge-monorepo",
   "private": true,
-  "version": "0.1.0",
-  "description": "Open-source TypeScript agentic pipeline turning customer signals into Insights, Requirements, PRDs, SDDs, and Coding-Agent Tasks.",
+  "version": "0.2.0",
+  "description": "Open-source TypeScript PM-to-Engineering Agent Studio: Single Q&A Agent + Live M3 Canvas turning customer signals into PRDs, SDDs, and Coding-Agent Tasks.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -19,12 +19,13 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "build": "npm run build -w @specforge/core && npm run build -w @specforge/cli",
-    "typecheck": "npm run build -w @specforge/core && npm run typecheck --workspaces --if-present",
+    "build": "npm run build -w @specforge/core && npm run build -w @specforge/web && npm run build -w @specforge/cli",
+    "typecheck": "npm run build -w @specforge/core && npm run build -w @specforge/web && npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "test:watch": "vitest",
     "clean": "rm -rf packages/*/dist packages/*/*.tsbuildinfo",
-    "demo": "npm run build && node packages/cli/dist/bin.js demo --auto"
+    "demo": "npm run build && node packages/cli/dist/bin.js demo --auto",
+    "web": "npm run build && node packages/cli/dist/bin.js ui --provider mock --demo"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

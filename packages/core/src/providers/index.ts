@@ -4,7 +4,7 @@ import { createAiSdkProvider } from './ai-sdk.js';
 import { createMockProvider, type MockProviderOptions } from './mock.js';
 
 export type { StructuredLLMProvider, StructuredGenerateParams } from './types.js';
-export { createAiSdkProvider } from './ai-sdk.js';
+export { createAiSdkProvider, buildLanguageModel } from './ai-sdk.js';
 export { createMockProvider, type MockProviderOptions } from './mock.js';
 
 export function createProvider(

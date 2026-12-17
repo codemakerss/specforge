@@ -1,7 +1,7 @@
 {
   "name": "@specforge/cli",
-  "version": "0.1.0",
-  "description": "Interactive CLI for SpecForge: Customer Signals -> Insights -> Requirements -> PRD -> SDD -> Coding-Agent Tasks.",
+  "version": "0.2.0",
+  "description": "Interactive CLI for SpecForge: Single Q&A Agent, Web Studio, and PM-to-SDD pipeline.",
   "type": "module",
   "main": "./dist/bin.js",
   "bin": {
@@ -18,6 +18,7 @@
   "dependencies": {
     "@inquirer/prompts": "^7.4.0",
     "@specforge/core": "*",
+    "@specforge/web": "*",
     "commander": "^13.1.0",
     "picocolors": "^1.1.1"
   }

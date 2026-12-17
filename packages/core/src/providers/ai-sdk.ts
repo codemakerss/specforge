@@ -12,7 +12,7 @@ function resolveApiKey(config: ProviderConfig, defaultEnvVar: string): string | 
   return process.env[envVar];
 }
 
-function buildLanguageModel(config: ProviderConfig): LanguageModel {
+export function buildLanguageModel(config: ProviderConfig): LanguageModel {
   switch (config.provider) {
     case 'google': {
       const apiKey = resolveApiKey(config, 'GOOGLE_GENERATIVE_AI_API_KEY') ?? process.env.GEMINI_API_KEY;

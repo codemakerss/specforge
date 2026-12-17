@@ -1,0 +1,1880 @@
+export interface RenderUiOptions {
+  standaloneDemo?: boolean;
+}
+
+export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
+  const isStandalone = Boolean(options.standaloneDemo);
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpecForge Agent Studio — Q&amp;A Co-Pilot + Live Spec Canvas</title>
+  <style>
+    :root {
+      --sf-canvas: #F0F4F9;
+      --sf-surface: #FFFFFF;
+      --sf-surface-low: #F8FAFD;
+      --sf-surface-high: #E9EEF6;
+      --sf-border: #DDE3EA;
+      --sf-border-strong: #C4C7C5;
+      --sf-text: #1F1F1F;
+      --sf-text-muted: #444746;
+      --sf-text-subtle: #5E5E5E;
+      --sf-primary: #0B57D0;
+      --sf-primary-hover: #0842A0;
+      --sf-primary-container: #D3E3FD;
+      --sf-on-primary-container: #041E49;
+      --sf-success: #137333;
+      --sf-success-bg: #E6F4EA;
+      --sf-warning: #B06000;
+      --sf-warning-bg: #FEF7E0;
+      --sf-error: #B3261E;
+      --sf-error-bg: #FCE8E6;
+      --sf-radius-sm: 10px;
+      --sf-radius-md: 16px;
+      --sf-radius-lg: 24px;
+      --sf-radius-pill: 9999px;
+      --sf-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.06), 0 1px 3px 1px rgba(0, 0, 0, 0.04);
+      --sf-shadow-2: 0 2px 6px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(11, 87, 208, 0.06);
+      --sf-font-sans: "Google Sans", "Google Sans Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --sf-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--sf-canvas);
+      color: var(--sf-text);
+      font-family: var(--sf-font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      max-height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Top App Bar (Google Workspace M3) */
+    .topbar {
+      background: var(--sf-surface);
+      border-bottom: 1px solid var(--sf-border);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #1A73E8 0%, #0B57D0 100%);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: -0.02em;
+      box-shadow: var(--sf-shadow-1);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--sf-text-muted);
+      margin: 0;
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .chip-select {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: var(--sf-radius-pill);
+      background: var(--sf-surface-low);
+      border: 1px solid var(--sf-border);
+      font-size: 12px;
+      color: var(--sf-text-muted);
+    }
+
+    .chip-select select {
+      border: none;
+      background: transparent;
+      color: var(--sf-text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: var(--sf-radius-pill);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--sf-primary);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover { background: var(--sf-primary-hover); box-shadow: var(--sf-shadow-1); }
+
+    .btn-tonal {
+      background: var(--sf-primary-container);
+      color: var(--sf-on-primary-container);
+    }
+    .btn-tonal:hover { filter: brightness(0.97); }
+
+    .btn-outlined {
+      background: var(--sf-surface);
+      border-color: var(--sf-border-strong);
+      color: var(--sf-text);
+    }
+    .btn-outlined:hover { background: var(--sf-surface-low); }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--sf-radius-pill);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .pill-success { background: var(--sf-success-bg); color: var(--sf-success); }
+    .pill-warning { background: var(--sf-warning-bg); color: var(--sf-warning); }
+    .pill-error { background: var(--sf-error-bg); color: var(--sf-error); }
+    .pill-primary { background: var(--sf-primary-container); color: var(--sf-on-primary-container); }
+    .pill-neutral { background: var(--sf-surface-high); color: var(--sf-text-muted); }
+
+    /* Mobile View Toggle */
+    .mobile-switcher {
+      display: none;
+      background: var(--sf-surface);
+      border-bottom: 1px solid var(--sf-border);
+      padding: 8px 16px;
+      gap: 8px;
+    }
+
+    .mobile-switcher button {
+      flex: 1;
+    }
+
+    /* Main Split Workspace: Single Agent Entry Point (Left) + Live M3 Canvas (Right) */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(360px, 460px) minmax(0, 1fr);
+      gap: 16px;
+      padding: 16px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Left Pane: Conversational Agent Entry Point */
+    .agent-pane {
+      background: var(--sf-surface);
+      border: 1px solid var(--sf-border);
+      border-radius: var(--sf-radius-lg);
+      box-shadow: var(--sf-shadow-1);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .agent-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--sf-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--sf-surface-low);
+    }
+
+    .agent-header-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .spark-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--sf-primary);
+      box-shadow: 0 0 0 4px var(--sf-primary-container);
+    }
+
+    .chat-feed {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .msg {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-width: 96%;
+      animation: fadeUp 0.18s ease-out;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .msg-user { align-self: flex-end; align-items: flex-end; }
+    .msg-assistant { align-self: flex-start; align-items: flex-start; width: 100%; }
+
+    .msg-bubble {
+      padding: 11px 14px;
+      border-radius: var(--sf-radius-md);
+      font-size: 13.5px;
+      line-height: 1.55;
+      word-break: break-word;
+    }
+
+    .msg-user .msg-bubble {
+      background: var(--sf-primary);
+      color: #FFFFFF;
+      border-bottom-right-radius: 4px;
+    }
+
+    .msg-assistant .msg-bubble {
+      background: var(--sf-surface-low);
+      border: 1px solid var(--sf-border);
+      color: var(--sf-text);
+      border-bottom-left-radius: 4px;
+      width: 100%;
+    }
+
+    .tool-traces {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tool-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--sf-font-mono);
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: var(--sf-radius-pill);
+      background: var(--sf-surface-high);
+      color: var(--sf-text-muted);
+      border: 1px solid var(--sf-border);
+    }
+
+    .tool-chip.ok { border-color: #B7DFC2; background: var(--sf-success-bg); color: var(--sf-success); }
+
+    .qa-card {
+      background: var(--sf-surface);
+      border: 1px solid #A8C7FA;
+      border-radius: var(--sf-radius-md);
+      padding: 12px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .qa-card-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--sf-primary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .qa-item {
+      padding: 8px 10px;
+      border-radius: var(--sf-radius-sm);
+      background: var(--sf-surface-low);
+      font-size: 12.5px;
+    }
+
+    .suggested-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 16px 0;
+    }
+
+    .reply-chip {
+      background: var(--sf-surface);
+      border: 1px solid #A8C7FA;
+      color: var(--sf-primary);
+      border-radius: var(--sf-radius-pill);
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .reply-chip:hover { background: var(--sf-primary-container); color: var(--sf-on-primary-container); }
+
+    .composer-wrap {
+      padding: 12px 14px 14px;
+      border-top: 1px solid var(--sf-border);
+      background: var(--sf-surface);
+    }
+
+    .composer {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      background: var(--sf-surface-low);
+      border: 1px solid var(--sf-border-strong);
+      border-radius: 22px;
+      padding: 6px 8px 6px 14px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .composer:focus-within {
+      border-color: var(--sf-primary);
+      box-shadow: 0 0 0 3px var(--sf-primary-container);
+      background: var(--sf-surface);
+    }
+
+    .composer textarea {
+      flex: 1;
+      border: none;
+      background: transparent;
+      resize: none;
+      outline: none;
+      font-family: inherit;
+      font-size: 13.5px;
+      color: var(--sf-text);
+      max-height: 120px;
+      padding: 6px 0;
+      line-height: 1.45;
+    }
+
+    /* Right Pane: Live Material Design 3 Spec Canvas */
+    .canvas-pane {
+      background: var(--sf-surface);
+      border: 1px solid var(--sf-border);
+      border-radius: var(--sf-radius-lg);
+      box-shadow: var(--sf-shadow-1);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .stage-rail {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--sf-border);
+      background: var(--sf-surface-low);
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+
+    .stage-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: var(--sf-radius-pill);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--sf-text-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .stage-pill:hover { background: var(--sf-surface-high); color: var(--sf-text); }
+    .stage-pill.active {
+      background: var(--sf-primary-container);
+      color: var(--sf-on-primary-container);
+      font-weight: 600;
+    }
+
+    .stage-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--sf-border-strong);
+    }
+    .stage-dot.approved { background: var(--sf-success); }
+    .stage-dot.draft { background: var(--sf-primary); }
+
+    .canvas-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--sf-border);
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    .section-head p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--sf-text-muted);
+    }
+
+    .m3-card {
+      background: var(--sf-surface-low);
+      border: 1px solid var(--sf-border);
+      border-radius: var(--sf-radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .m3-card-elevated {
+      background: var(--sf-surface);
+      border: 1px solid var(--sf-border);
+      border-radius: var(--sf-radius-md);
+      padding: 16px;
+      box-shadow: var(--sf-shadow-1);
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+
+    .mono-tag {
+      font-family: var(--sf-font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--sf-primary);
+      background: var(--sf-primary-container);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .critique-strip {
+      background: var(--sf-surface-low);
+      border: 1px solid var(--sf-border);
+      border-radius: var(--sf-radius-md);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--sf-border);
+      border-radius: var(--sf-radius-md);
+      background: var(--sf-surface);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      text-align: left;
+    }
+
+    th {
+      background: var(--sf-surface-low);
+      color: var(--sf-text-muted);
+      font-weight: 600;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--sf-border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--sf-border);
+      vertical-align: top;
+    }
+
+    tr:last-child td { border-bottom: none; }
+    tr.clickable:hover td { background: var(--sf-surface-low); cursor: pointer; }
+    tr.selected td { background: #EDF3FE; }
+
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      max-width: 440px;
+      padding: 36px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .empty-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      background: var(--sf-primary-container);
+      color: var(--sf-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--sf-surface);
+      border: 1px solid var(--sf-border);
+      border-radius: var(--sf-radius-lg);
+      max-width: 760px;
+      width: 100%;
+      padding: 20px;
+      box-shadow: var(--sf-shadow-2);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .code-pre {
+      background: var(--sf-surface-low);
+      border: 1px solid var(--sf-border);
+      border-radius: var(--sf-radius-sm);
+      padding: 12px;
+      font-family: var(--sf-font-mono);
+      font-size: 12px;
+      overflow: auto;
+      max-height: 360px;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+
+    @media (max-width: 980px) {
+      .mobile-switcher { display: flex; }
+      .workspace {
+        grid-template-columns: 1fr;
+        padding: 10px;
+      }
+      .agent-pane.mobile-hidden,
+      .canvas-pane.mobile-hidden { display: none; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">SF</div>
+        <div>
+          <h1 class="brand-title">
+            SpecForge Agent Studio
+            <span class="status-pill pill-primary">${isStandalone ? 'Interactive Prototype' : 'Live Engine v0.2'}</span>
+          </h1>
+          <p class="brand-sub" id="projectSubtitle">Single Q&amp;A Agent Entry Point + Live Material Design 3 Spec Canvas</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <label class="chip-select">
+          <span>Model</span>
+          <select id="providerSelect" onchange="onProviderChange()">
+            <option value="mock|specforge-demo-v1" selected>Mock Demo (Zero-Key)</option>
+            <option value="google|gemini-2.5-pro">Google Gemini 2.5 Pro</option>
+            <option value="openai|gpt-4o">OpenAI GPT-4o</option>
+            <option value="anthropic|claude-3-7-sonnet-latest">Anthropic Claude 3.7 Sonnet</option>
+            <option value="openai-compatible|llama3.1">Ollama (llama3.1)</option>
+          </select>
+        </label>
+
+        <button class="status-pill pill-success" style="border:none;cursor:pointer;" onclick="setCanvasTab('traceability')" id="traceBadge">
+          ● Traceability Ready
+        </button>
+
+        <button class="btn btn-outlined" onclick="openExportModal()">Export Pack</button>
+        <button class="btn btn-tonal" onclick="resetSession(true)">Load Demo</button>
+      </div>
+    </header>
+
+    <div class="mobile-switcher">
+      <button id="mobBtnChat" class="btn btn-primary" onclick="setMobilePane('chat')">Q&amp;A Agent</button>
+      <button id="mobBtnCanvas" class="btn btn-outlined" onclick="setMobilePane('canvas')">Live Spec Canvas</button>
+    </div>
+
+    <div class="workspace">
+      <!-- Single Entry Point: Conversational Q&A Agent -->
+      <section id="agentPane" class="agent-pane" aria-label="SpecForge Q&A Agent">
+        <div class="agent-header">
+          <div class="agent-header-title">
+            <span class="spark-dot"></span>
+            <span>SpecForge PM &amp; Architect Agent</span>
+          </div>
+          <span class="status-pill pill-neutral" id="agentStatus">Ready</span>
+        </div>
+
+        <div id="chatFeed" class="chat-feed"></div>
+        <div id="suggestedRow" class="suggested-row"></div>
+
+        <div class="composer-wrap">
+          <div class="composer">
+            <textarea id="chatInput" rows="1" placeholder="Describe a product idea, paste customer notes, answer Q&amp;A, or say 'Approve'..." onkeydown="onComposerKeydown(event)"></textarea>
+            <button id="sendBtn" class="btn btn-primary" onclick="sendCurrentMessage()">Send</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Material Design 3 Spec Canvas -->
+      <section id="canvasPane" class="canvas-pane mobile-hidden" aria-label="Live Spec Canvas">
+        <nav id="stageRail" class="stage-rail"></nav>
+        <div id="canvasBody" class="canvas-body"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Export Modal -->
+  <div id="exportModal" class="modal-backdrop" onclick="if (event.target === this) closeExportModal()">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Export Coding-Agent Handoff">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <h3 style="margin:0;font-size:16px;">Coding-Agent Handoff &amp; GitHub Export</h3>
+          <p style="margin:2px 0 0;font-size:12px;color:var(--sf-text-muted);">Generated live from your approved SDD and Tasks</p>
+        </div>
+        <button class="btn btn-outlined" onclick="closeExportModal()">Close</button>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button id="expBtnHandoff" class="btn btn-tonal" onclick="switchExportMode('handoff')">CODING_AGENT_HANDOFF.md</button>
+        <button id="expBtnIssues" class="btn btn-outlined" onclick="switchExportMode('issues')">github-issues.json</button>
+      </div>
+      <pre id="exportPre" class="code-pre"></pre>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button id="copyExportBtn" class="btn btn-primary" onclick="copyExportText()">Copy to Clipboard</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STANDALONE_MODE = ${isStandalone ? 'true' : 'false'};
+
+    let session = {
+      config: { projectName: 'FocusFlow', llm: { provider: 'mock', model: 'specforge-demo-v1' } },
+      state: {
+        projectName: 'FocusFlow',
+        stageStatuses: { discovery: 'pending', requirements: 'pending', prd: 'pending', sdd: 'pending', tasks: 'pending' },
+        signals: [],
+        prdAnswers: [],
+        sddAnswers: [],
+        critiques: {},
+        history: [],
+      },
+      messages: [],
+      traceability: {
+        passed: true,
+        errors: [],
+        warnings: [],
+        coverage: {
+          signalsReferencedByInsights: 100,
+          insightsCoveredByRequirements: 100,
+          mustHaveRequirementsCoveredByPrd: 100,
+          prdRequirementsCoveredBySdd: 100,
+          sddComponentsCoveredByTasks: 100,
+        },
+        matrix: [],
+      },
+      activeView: 'signals',
+    };
+
+    let selectedReqId = null;
+    let exportCache = { handoffMarkdown: '', githubIssuesJson: '[]' };
+    let exportMode = 'handoff';
+    let isBusy = false;
+
+    const RAIL_TABS = [
+      { id: 'signals', label: 'Signals' },
+      { id: 'discovery', label: 'Insights' },
+      { id: 'requirements', label: 'Requirements' },
+      { id: 'prd', label: 'PRD' },
+      { id: 'sdd', label: 'SDD' },
+      { id: 'tasks', label: 'Tasks' },
+      { id: 'traceability', label: 'Traceability' },
+    ];
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatMarkdownLite(text) {
+      return esc(text)
+        .replace(/\\*\\*(.+?)\\*\\*/g, '<strong>$1</strong>')
+        .replace(/\`([^\`]+)\`/g, '<code style="font-family:var(--sf-font-mono);font-size:12px;background:var(--sf-surface-high);padding:1px 5px;border-radius:4px;">$1</code>')
+        .replace(/\\n/g, '<br />');
+    }
+
+    function setMobilePane(pane) {
+      const chat = document.getElementById('agentPane');
+      const canvas = document.getElementById('canvasPane');
+      const b1 = document.getElementById('mobBtnChat');
+      const b2 = document.getElementById('mobBtnCanvas');
+      if (pane === 'chat') {
+        chat.classList.remove('mobile-hidden');
+        canvas.classList.add('mobile-hidden');
+        b1.className = 'btn btn-primary';
+        b2.className = 'btn btn-outlined';
+      } else {
+        chat.classList.add('mobile-hidden');
+        canvas.classList.remove('mobile-hidden');
+        b1.className = 'btn btn-outlined';
+        b2.className = 'btn btn-primary';
+      }
+    }
+
+    function setBusy(busy, label) {
+      isBusy = busy;
+      document.getElementById('sendBtn').disabled = busy;
+      const badge = document.getElementById('agentStatus');
+      badge.textContent = label || (busy ? 'Thinking...' : 'Ready');
+      badge.className = 'status-pill ' + (busy ? 'pill-primary' : 'pill-neutral');
+    }
+
+    function setCanvasTab(tabId) {
+      session.activeView = tabId;
+      renderCanvas();
+    }
+
+    function onComposerKeydown(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendCurrentMessage();
+      }
+    }
+
+    async function sendCurrentMessage() {
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text || isBusy) return;
+      input.value = '';
+      await sendMessage(text);
+    }
+
+    async function sendMessage(text) {
+      if (!text || isBusy) return;
+      setBusy(true, 'Running agent tools...');
+
+      // Optimistically show user message
+      session.messages.push({
+        id: 'tmp-' + Date.now(),
+        role: 'user',
+        content: text,
+        timestamp: new Date().toISOString(),
+      });
+      renderChat();
+
+      try {
+        if (STANDALONE_MODE) {
+          await new Promise((r) => setTimeout(r, 280));
+          runStandaloneTurn(text);
+        } else {
+          const res = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: text }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Chat request failed');
+          session.state = data.state;
+          session.traceability = data.traceability;
+          session.activeView = data.activeView;
+          session.messages.push(data.message);
+        }
+      } catch (err) {
+        session.messages.push({
+          id: 'err-' + Date.now(),
+          role: 'assistant',
+          content: 'Error: ' + (err && err.message ? err.message : String(err)),
+          timestamp: new Date().toISOString(),
+        });
+      } finally {
+        setBusy(false, 'Ready');
+        renderAll();
+      }
+    }
+
+    async function onProviderChange() {
+      const val = document.getElementById('providerSelect').value;
+      const [provider, model] = val.split('|');
+      session.config.llm = { provider, model };
+      if (!STANDALONE_MODE) {
+        await fetch('/api/provider', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider, model }),
+        });
+      }
+      session.messages.push({
+        id: 'prov-' + Date.now(),
+        role: 'assistant',
+        content: 'Switched model to **' + provider + ' / ' + model + '**.',
+        timestamp: new Date().toISOString(),
+      });
+      renderChat();
+    }
+
+    async function resetSession(loadDemo) {
+      if (isBusy) return;
+      setBusy(true, 'Resetting...');
+      try {
+        if (STANDALONE_MODE) {
+          initStandaloneState(loadDemo);
+        } else {
+          const res = await fetch('/api/reset', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ loadDemo: Boolean(loadDemo) }),
+          });
+          const data = await res.json();
+          session.state = data.state;
+          session.traceability = data.traceability;
+          session.activeView = data.activeView;
+          session.messages = [data.message];
+        }
+      } finally {
+        setBusy(false, 'Ready');
+        renderAll();
+      }
+    }
+
+    function renderChat() {
+      const feed = document.getElementById('chatFeed');
+      feed.innerHTML = session.messages
+        .map((m) => {
+          const toolsHtml =
+            m.toolCalls && m.toolCalls.length
+              ? '<div class="tool-traces">' +
+                m.toolCalls
+                  .map(
+                    (t) =>
+                      '<span class="tool-chip ' +
+                      (t.status === 'ok' ? 'ok' : '') +
+                      '">✓ ' +
+                      esc(t.toolName) +
+                      ': ' +
+                      esc(t.summary) +
+                      '</span>',
+                  )
+                  .join('') +
+                '</div>'
+              : '';
+
+          const qaHtml =
+            m.pendingQuestions && m.pendingQuestions.questions.length
+              ? '<div class="qa-card">' +
+                '<div class="qa-card-title">Clarifying Q&amp;A before ' +
+                esc(m.pendingQuestions.stage.toUpperCase()) +
+                '</div>' +
+                m.pendingQuestions.questions
+                  .map(
+                    (q) =>
+                      '<div class="qa-item"><strong>' +
+                      esc(q.id) +
+                      ':</strong> ' +
+                      esc(q.question) +
+                      '<div style="color:var(--sf-text-muted);font-size:11.5px;margin-top:3px;">Default: ' +
+                      esc(q.defaultAssumption) +
+                      '</div></div>',
+                  )
+                  .join('') +
+                '</div>'
+              : '';
+
+          return (
+            '<div class="msg msg-' +
+            m.role +
+            '">' +
+            toolsHtml +
+            '<div class="msg-bubble">' +
+            formatMarkdownLite(m.content) +
+            '</div>' +
+            qaHtml +
+            '</div>'
+          );
+        })
+        .join('');
+      feed.scrollTop = feed.scrollHeight;
+
+      const lastAssistant = [...session.messages].reverse().find((m) => m.role === 'assistant');
+      const suggestedRow = document.getElementById('suggestedRow');
+      const replies = (lastAssistant && lastAssistant.suggestedReplies) || [];
+      suggestedRow.innerHTML = replies
+        .map(
+          (r, i) =>
+            '<button class="reply-chip" data-idx="' +
+            i +
+            '" onclick="clickSuggested(' +
+            i +
+            ')">' +
+            esc(r.label) +
+            '</button>',
+        )
+        .join('');
+      suggestedRow.dataset.replies = JSON.stringify(replies);
+    }
+
+    function clickSuggested(idx) {
+      const row = document.getElementById('suggestedRow');
+      const replies = JSON.parse(row.dataset.replies || '[]');
+      if (replies[idx]) {
+        sendMessage(replies[idx].prompt);
+      }
+    }
+
+    function renderRail() {
+      const rail = document.getElementById('stageRail');
+      const st = session.state.stageStatuses;
+      rail.innerHTML = RAIL_TABS.map((t) => {
+        const active = session.activeView === t.id ? 'active' : '';
+        let dotClass = '';
+        if (t.id === 'signals') {
+          dotClass = session.state.signals.length > 0 ? 'approved' : '';
+        } else if (t.id === 'traceability') {
+          dotClass = session.traceability.matrix.length > 0 && session.traceability.passed ? 'approved' : '';
+        } else {
+          dotClass = st[t.id] === 'approved' ? 'approved' : st[t.id] === 'in-progress' ? 'draft' : '';
+        }
+        return (
+          '<button class="stage-pill ' +
+          active +
+          '" onclick="setCanvasTab(\\'' +
+          t.id +
+          '\\')">' +
+          '<span class="stage-dot ' +
+          dotClass +
+          '"></span>' +
+          '<span>' +
+          esc(t.label) +
+          '</span>' +
+          '</button>'
+        );
+      }).join('');
+
+      const tb = document.getElementById('traceBadge');
+      const hasMatrix = session.traceability.matrix.length > 0;
+      if (!hasMatrix) {
+        tb.className = 'status-pill pill-neutral';
+        tb.textContent = '● Traceability Pending';
+      } else if (session.traceability.passed) {
+        tb.className = 'status-pill pill-success';
+        tb.textContent = '● Traceability: 100% PASS';
+      } else {
+        tb.className = 'status-pill pill-error';
+        tb.textContent = '● Traceability: ' + session.traceability.errors.length + ' Error(s)';
+      }
+    }
+
+    function renderCritiqueStrip(stage) {
+      const c = session.state.critiques && session.state.critiques[stage];
+      if (!c) return '';
+      return (
+        '<div class="critique-strip">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;">' +
+        '<strong style="font-size:12px;color:var(--sf-text-muted);text-transform:uppercase;letter-spacing:0.04em;">Red-Team Critique Board</strong>' +
+        '<span class="status-pill pill-success">' +
+        esc(c.overallScore) +
+        '/10</span>' +
+        '</div>' +
+        c.findings
+          .map(
+            (f) =>
+              '<div style="font-size:12.5px;display:flex;gap:8px;align-items:flex-start;">' +
+              '<span class="status-pill ' +
+              (f.severity === 'blocker' ? 'pill-error' : f.severity === 'warning' ? 'pill-warning' : 'pill-primary') +
+              '" style="font-size:11px;padding:2px 8px;">' +
+              esc(f.persona) +
+              '</span>' +
+              '<span style="color:var(--sf-text-muted);">' +
+              esc(f.issue) +
+              '</span></div>',
+          )
+          .join('') +
+        '</div>'
+      );
+    }
+
+    function renderEmpty(title, subtitle, ctaLabel, ctaPrompt) {
+      return (
+        '<div class="empty-state">' +
+        '<div class="empty-icon">✦</div>' +
+        '<h3 style="margin:0;font-size:17px;">' +
+        esc(title) +
+        '</h3>' +
+        '<p style="margin:0;font-size:13px;color:var(--sf-text-muted);">' +
+        esc(subtitle) +
+        '</p>' +
+        '<button class="btn btn-primary" onclick="sendMessage(\\'' +
+        esc(ctaPrompt) +
+        '\\')">' +
+        esc(ctaLabel) +
+        '</button>' +
+        '</div>'
+      );
+    }
+
+    function renderCanvas() {
+      renderRail();
+      const body = document.getElementById('canvasBody');
+      const view = session.activeView;
+      const s = session.state;
+
+      if (view === 'signals') {
+        if (!s.signals.length) {
+          body.innerHTML = renderEmpty(
+            'Start with Customer Signals or a Rough Idea',
+            'Tell the Q&A Agent on the left what customers are struggling with, or load the bundled FocusFlow greenfield demo.',
+            'Load FocusFlow Demo & Run Discovery',
+            'Load the FocusFlow demo signals and run customer discovery',
+          );
+          return;
+        }
+        body.innerHTML =
+          '<div class="section-head"><div><h2>Customer Feedback Signals</h2><p>Grounded source quotes ingested via files or Q&amp;A chat</p></div><span class="status-pill pill-primary">' +
+          s.signals.length +
+          ' signals</span></div>' +
+          s.signals
+            .map(
+              (sig) =>
+                '<div class="m3-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="display:flex;align-items:center;gap:8px;"><span class="mono-tag">' +
+                esc(sig.id) +
+                '</span><strong>' +
+                esc(sig.author || 'Customer') +
+                '</strong><span style="font-size:12px;color:var(--sf-text-muted);">' +
+                esc(sig.segment || sig.sourceType) +
+                '</span></div><span style="font-size:11.5px;font-family:var(--sf-font-mono);color:var(--sf-text-subtle);">' +
+                esc(sig.sourceFile) +
+                '</span></div><div style="font-size:13px;">"' +
+                esc(sig.content) +
+                '"</div></div>',
+            )
+            .join('');
+        return;
+      }
+
+      if (view === 'discovery') {
+        if (!s.discovery) {
+          body.innerHTML = renderEmpty(
+            'Discovery Insights Not Generated Yet',
+            'Ask the Q&A Agent to synthesize your customer signals into Jobs-to-be-Done insights.',
+            'Run Customer Discovery',
+            'Proceed and run Customer Discovery',
+          );
+          return;
+        }
+        body.innerHTML =
+          '<div class="section-head"><div><h2>Customer Discovery Insights</h2><p>' +
+          esc(s.discovery.productContextSummary) +
+          '</p></div><span class="status-pill ' +
+          (s.stageStatuses.discovery === 'approved' ? 'pill-success' : 'pill-warning') +
+          '">' +
+          esc(s.stageStatuses.discovery) +
+          '</span></div>' +
+          renderCritiqueStrip('discovery') +
+          s.discovery.insights
+            .map(
+              (ins) =>
+                '<div class="m3-card-elevated" style="display:flex;flex-direction:column;gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div style="display:flex;align-items:center;gap:8px;"><span class="mono-tag">' +
+                esc(ins.id) +
+                '</span><strong>' +
+                esc(ins.title) +
+                '</strong></div><span class="status-pill ' +
+                (ins.severity === 'critical' ? 'pill-error' : 'pill-warning') +
+                '">' +
+                esc(ins.severity) +
+                ' · ' +
+                Math.round(ins.confidence * 100) +
+                '%</span></div><div style="font-size:13px;color:var(--sf-text-muted);"><strong>JTBD:</strong> ' +
+                esc(ins.jobToBeDone) +
+                '</div><div style="font-size:12.5px;border-left:3px solid var(--sf-primary);padding-left:10px;color:var(--sf-text-muted);font-style:italic;">' +
+                esc(ins.evidenceQuotes[0] || '') +
+                '</div><div style="font-size:12px;color:var(--sf-text-subtle);">Signals: ' +
+                ins.signalIds.map((id) => '<span class="mono-tag" style="margin-right:4px;">' + esc(id) + '</span>').join('') +
+                '</div></div>',
+            )
+            .join('');
+        return;
+      }
+
+      if (view === 'requirements') {
+        if (!s.requirements) {
+          body.innerHTML = renderEmpty(
+            'Requirements Not Generated Yet',
+            'Approve Discovery in the Q&A chat to generate RICE-scored requirements and acceptance criteria.',
+            'Approve Discovery → Requirements',
+            'Approve Discovery and generate prioritized Requirements',
+          );
+          return;
+        }
+        body.innerHTML =
+          '<div class="section-head"><div><h2>Prioritized Requirements</h2><p>' +
+          esc(s.requirements.scopeSummary) +
+          '</p></div><span class="status-pill ' +
+          (s.stageStatuses.requirements === 'approved' ? 'pill-success' : 'pill-warning') +
+          '">' +
+          esc(s.stageStatuses.requirements) +
+          '</span></div>' +
+          renderCritiqueStrip('requirements') +
+          '<div class="table-wrap"><table><thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>RICE</th><th>Insights</th></tr></thead><tbody>' +
+          s.requirements.requirements
+            .map(
+              (r) =>
+                '<tr><td><span class="mono-tag">' +
+                esc(r.id) +
+                '</span></td><td><strong>' +
+                esc(r.title) +
+                '</strong><div style="color:var(--sf-text-muted);font-size:12px;margin-top:2px;">' +
+                esc(r.description) +
+                '</div></td><td><span class="status-pill ' +
+                (r.priority === 'must-have' ? 'pill-primary' : 'pill-warning') +
+                '">' +
+                esc(r.priority) +
+                '</span></td><td><strong>' +
+                esc(r.rice.score) +
+                '</strong></td><td style="font-family:var(--sf-font-mono);font-size:12px;">' +
+                esc(r.insightIds.join(', ')) +
+                '</td></tr>',
+            )
+            .join('') +
+          '</tbody></table></div>' +
+          '<div class="m3-card"><strong style="font-size:12.5px;">Explicit Non-Goals</strong><ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--sf-text-muted);">' +
+          s.requirements.explicitNonGoals.map((ng) => '<li>' + esc(ng) + '</li>').join('') +
+          '</ul></div>';
+        return;
+      }
+
+      if (view === 'prd') {
+        if (!s.prd) {
+          body.innerHTML = renderEmpty(
+            'PRD Awaits Clarifying Q&A',
+            'Approve Requirements in the Q&A chat so the agent can ask 2 quick scope questions and draft your PRD.',
+            'Start PRD Clarifying Q&A',
+            'Approve Requirements and ask me clarifying questions for the PRD',
+          );
+          return;
+        }
+        body.innerHTML =
+          '<div class="section-head"><div><h2>PRD — ' +
+          esc(s.prd.productName) +
+          '</h2><p>' +
+          esc(s.prd.tagline) +
+          '</p></div><span class="status-pill ' +
+          (s.stageStatuses.prd === 'approved' ? 'pill-success' : 'pill-warning') +
+          '">' +
+          esc(s.stageStatuses.prd) +
+          '</span></div>' +
+          renderCritiqueStrip('prd') +
+          '<div class="m3-card"><strong style="font-size:13px;">Executive Summary</strong><div style="font-size:13px;color:var(--sf-text-muted);">' +
+          esc(s.prd.executiveSummary) +
+          '</div></div>' +
+          '<div class="grid-3">' +
+          s.prd.successMetrics
+            .map(
+              (m) =>
+                '<div class="m3-card-elevated"><div style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--sf-primary);">' +
+                esc(m.type) +
+                '</div><div style="font-size:14px;font-weight:600;margin-top:4px;">' +
+                esc(m.target) +
+                '</div><div style="font-size:12px;color:var(--sf-text-muted);margin-top:2px;">' +
+                esc(m.name) +
+                '</div></div>',
+            )
+            .join('') +
+          '</div>' +
+          '<div class="m3-card"><strong style="font-size:13px;">Core User Flow</strong>' +
+          '<svg viewBox="0 0 680 140" style="width:100%;height:auto;" role="img" aria-label="PRD User Flow">' +
+          '<defs><marker id="a1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#5E5E5E"/></marker></defs>' +
+          '<rect x="8" y="18" width="132" height="42" rx="12" fill="#FFFFFF" stroke="#0B57D0" stroke-width="1.5"/><text x="74" y="43" text-anchor="middle" fill="#1F1F1F" font-size="11.5" font-weight="600">Calendar Block</text>' +
+          '<line x1="140" y1="39" x2="176" y2="39" stroke="#5E5E5E" stroke-width="1.5" marker-end="url(#a1)"/>' +
+          '<rect x="178" y="18" width="136" height="42" rx="12" fill="#FFFFFF" stroke="#C4C7C5" stroke-width="1.5"/><text x="246" y="43" text-anchor="middle" fill="#1F1F1F" font-size="11.5">Sync Slack DND</text>' +
+          '<line x1="314" y1="39" x2="352" y2="39" stroke="#5E5E5E" stroke-width="1.5" marker-end="url(#a1)"/>' +
+          '<rect x="354" y="18" width="136" height="42" rx="12" fill="#FEF7E0" stroke="#B06000" stroke-width="1.5"/><text x="422" y="43" text-anchor="middle" fill="#1F1F1F" font-size="11.5">Urgent Override?</text>' +
+          '<line x1="490" y1="39" x2="528" y2="39" stroke="#5E5E5E" stroke-width="1.5" marker-end="url(#a1)"/>' +
+          '<rect x="530" y="18" width="138" height="42" rx="12" fill="#FCE8E6" stroke="#B3261E" stroke-width="1.5"/><text x="599" y="43" text-anchor="middle" fill="#B3261E" font-size="11.5" font-weight="600">Immediate Ping</text>' +
+          '<line x1="422" y1="60" x2="422" y2="88" stroke="#5E5E5E" stroke-width="1.5" marker-end="url(#a1)"/>' +
+          '<rect x="342" y="90" width="160" height="38" rx="12" fill="#E6F4EA" stroke="#137333" stroke-width="1.5"/><text x="422" y="113" text-anchor="middle" fill="#137333" font-size="11.5" font-weight="600">Queue Digest (24h)</text>' +
+          '</svg></div>' +
+          (s.prdAnswers.length
+            ? '<div class="m3-card"><strong style="font-size:13px;">Recorded PM Q&amp;A Decisions</strong>' +
+              s.prdAnswers
+                .map(
+                  (qa) =>
+                    '<div style="font-size:12.5px;"><strong>' +
+                    esc(qa.questionId) +
+                    ':</strong> ' +
+                    esc(qa.question) +
+                    '<div style="color:var(--sf-primary);margin-top:2px;">→ ' +
+                    esc(qa.answer) +
+                    '</div></div>',
+                )
+                .join('') +
+              '</div>'
+            : '');
+        return;
+      }
+
+      if (view === 'sdd') {
+        if (!s.sdd) {
+          body.innerHTML = renderEmpty(
+            'Software Design Document Not Ready Yet',
+            'Approve the PRD in the Q&A chat to answer technical tradeoff questions and generate the SDD.',
+            'Approve PRD → SDD Q&A',
+            'Approve PRD and ask technical questions before designing the SDD',
+          );
+          return;
+        }
+        body.innerHTML =
+          '<div class="section-head"><div><h2>Software Design Document (SDD)</h2><p>' +
+          esc(s.sdd.systemOverview) +
+          '</p></div><span class="status-pill ' +
+          (s.stageStatuses.sdd === 'approved' ? 'pill-success' : 'pill-warning') +
+          '">' +
+          esc(s.stageStatuses.sdd) +
+          '</span></div>' +
+          renderCritiqueStrip('sdd') +
+          '<div class="m3-card"><strong style="font-size:13px;">System Architecture</strong>' +
+          '<svg viewBox="0 0 680 170" style="width:100%;height:auto;" role="img" aria-label="SDD System Architecture">' +
+          '<defs><marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#5E5E5E"/></marker></defs>' +
+          '<rect x="10" y="14" width="138" height="36" rx="10" fill="#FFFFFF" stroke="#C4C7C5" stroke-width="1.5"/><text x="79" y="36" text-anchor="middle" fill="#1F1F1F" font-size="11.5">Next.js Web App</text>' +
+          '<rect x="10" y="66" width="138" height="36" rx="10" fill="#FFFFFF" stroke="#C4C7C5" stroke-width="1.5"/><text x="79" y="88" text-anchor="middle" fill="#1F1F1F" font-size="11.5">Google Calendar</text>' +
+          '<rect x="10" y="118" width="138" height="36" rx="10" fill="#FFFFFF" stroke="#C4C7C5" stroke-width="1.5"/><text x="79" y="140" text-anchor="middle" fill="#1F1F1F" font-size="11.5">Slack Events API</text>' +
+          '<line x1="148" y1="32" x2="212" y2="76" stroke="#5E5E5E" stroke-width="1.5" marker-end="url(#a2)"/>' +
+          '<line x1="148" y1="84" x2="212" y2="84" stroke="#5E5E5E" stroke-width="1.5" marker-end="url(#a2)"/>' +
+          '<line x1="148" y1="136" x2="212" y2="92" stroke="#5E5E5E" stroke-width="1.5" marker-end="url(#a2)"/>' +
+          '<rect x="214" y="56" width="152" height="56" rx="12" fill="#D3E3FD" stroke="#0B57D0" stroke-width="1.8"/><text x="290" y="80" text-anchor="middle" fill="#041E49" font-size="12" font-weight="600">FocusFlow API</text><text x="290" y="96" text-anchor="middle" fill="#041E49" font-size="10.5">Fastify · TypeScript</text>' +
+          '<line x1="366" y1="74" x2="432" y2="42" stroke="#5E5E5E" stroke-width="1.5" marker-end="url(#a2)"/>' +
+          '<line x1="366" y1="96" x2="432" y2="128" stroke="#5E5E5E" stroke-width="1.5" marker-end="url(#a2)"/>' +
+          '<rect x="434" y="18" width="234" height="46" rx="12" fill="#E6F4EA" stroke="#137333" stroke-width="1.5"/><text x="551" y="38" text-anchor="middle" fill="#137333" font-size="11.5" font-weight="600">PostgreSQL 16 (Drizzle)</text><text x="551" y="53" text-anchor="middle" fill="#1F1F1F" font-size="10">AES-256-GCM Tokens &amp; Rollups</text>' +
+          '<rect x="434" y="106" width="234" height="46" rx="12" fill="#FEF7E0" stroke="#B06000" stroke-width="1.5"/><text x="551" y="126" text-anchor="middle" fill="#B06000" font-size="11.5" font-weight="600">Redis 7 / BullMQ Worker</text><text x="551" y="141" text-anchor="middle" fill="#1F1F1F" font-size="10">Delayed Sync Jobs &amp; 24h TTL</text>' +
+          '</svg></div>' +
+          '<div class="grid-2">' +
+          s.sdd.components
+            .map(
+              (c) =>
+                '<div class="m3-card-elevated" style="display:flex;flex-direction:column;gap:6px;"><div style="display:flex;justify-content:space-between;align-items:center;"><span class="mono-tag">' +
+                esc(c.id) +
+                '</span><span style="font-family:var(--sf-font-mono);font-size:11px;color:var(--sf-text-subtle);">' +
+                esc(c.requirementIds.join(', ')) +
+                '</span></div><strong>' +
+                esc(c.name) +
+                '</strong><div style="font-size:12.5px;color:var(--sf-text-muted);">' +
+                esc(c.responsibility) +
+                '</div></div>',
+            )
+            .join('') +
+          '</div>' +
+          '<div class="m3-card"><strong style="font-size:13px;">Architecture Decision Records (ADRs)</strong>' +
+          s.sdd.adrs
+            .map(
+              (a) =>
+                '<div style="font-size:12.5px;"><span class="mono-tag" style="margin-right:6px;">' +
+                esc(a.id) +
+                '</span><strong>' +
+                esc(a.title) +
+                '</strong><div style="color:var(--sf-text-muted);margin-top:3px;">' +
+                esc(a.decision) +
+                '</div></div>',
+            )
+            .join('') +
+          '</div>' +
+          '<div class="grid-2">' +
+          s.sdd.apiContracts
+            .map(
+              (api) =>
+                '<div class="m3-card" style="padding:10px 12px;"><div style="display:flex;justify-content:space-between;font-family:var(--sf-font-mono);font-size:12px;"><span><strong style="color:var(--sf-primary);">' +
+                esc(api.method) +
+                '</strong> ' +
+                esc(api.path) +
+                '</span><span style="color:var(--sf-text-subtle);">' +
+                esc(api.id) +
+                '</span></div></div>',
+            )
+            .join('') +
+          '</div>';
+        return;
+      }
+
+      if (view === 'tasks') {
+        if (!s.tasks) {
+          body.innerHTML = renderEmpty(
+            'Implementation Tasks Not Decomposed Yet',
+            'Approve the SDD in the Q&A chat to generate vertical-slice Coding-Agent Tasks and GitHub Issues.',
+            'Approve SDD → Coding-Agent Tasks',
+            'Approve SDD and decompose into Coding-Agent Tasks',
+          );
+          return;
+        }
+        body.innerHTML =
+          '<div class="section-head"><div><h2>Coding-Agent Implementation Tasks</h2><p>' +
+          esc(s.tasks.executionStrategy) +
+          '</p></div><button class="btn btn-tonal" onclick="openExportModal()">Export Pack</button></div>' +
+          renderCritiqueStrip('tasks') +
+          s.tasks.tasks
+            .map(
+              (t, idx) =>
+                '<div class="m3-card-elevated" style="display:flex;flex-direction:column;gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div style="display:flex;align-items:center;gap:8px;"><span class="mono-tag">' +
+                esc(t.id) +
+                '</span><strong>' +
+                esc(t.title) +
+                '</strong></div><span class="status-pill pill-primary">' +
+                esc(t.category) +
+                ' · ' +
+                esc(t.effort) +
+                '</span></div><div style="font-size:12px;font-family:var(--sf-font-mono);color:var(--sf-text-muted);">Depends: ' +
+                esc(t.dependsOn.join(', ') || 'None') +
+                ' · Reqs: ' +
+                esc(t.requirementIds.join(', ')) +
+                ' · Comps: ' +
+                esc(t.componentIds.join(', ')) +
+                '</div><div style="background:var(--sf-surface-low);border:1px solid var(--sf-border);border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;"><code style="font-family:var(--sf-font-mono);font-size:12px;color:var(--sf-text);">' +
+                esc(t.codingAgentPrompt) +
+                '</code><button class="btn btn-outlined" style="flex-shrink:0;" onclick="copyTask(' +
+                idx +
+                ', this)">Copy</button></div></div>',
+            )
+            .join('');
+        return;
+      }
+
+      if (view === 'traceability') {
+        const rep = session.traceability;
+        if (!rep.matrix.length) {
+          body.innerHTML = renderEmpty(
+            'Traceability Matrix Builds Automatically',
+            'As the agent generates Insights, Requirements, PRD, SDD, and Tasks, every link is deterministically verified here.',
+            'Run FocusFlow Demo',
+            'Load the FocusFlow demo signals and run customer discovery',
+          );
+          return;
+        }
+        const selectedRow = rep.matrix.find((r) => r.requirementId === selectedReqId);
+        body.innerHTML =
+          '<div class="section-head"><div><h2>Deterministic Traceability Matrix</h2><p>Zero-LLM graph verification across every artifact ID — click any row for impact analysis</p></div><span class="status-pill ' +
+          (rep.passed ? 'pill-success' : 'pill-error') +
+          '">' +
+          (rep.passed ? 'PASSED · 0 ERRORS' : rep.errors.length + ' ERROR(S)') +
+          '</span></div>' +
+          '<div class="grid-3">' +
+          [
+            ['Signals → Insights', rep.coverage.signalsReferencedByInsights],
+            ['Insights → Reqs', rep.coverage.insightsCoveredByRequirements],
+            ['PRD → SDD', rep.coverage.prdRequirementsCoveredBySdd],
+          ]
+            .map(
+              ([lbl, pct]) =>
+                '<div class="m3-card-elevated"><div style="font-size:12px;color:var(--sf-text-muted);">' +
+                esc(lbl) +
+                '</div><div style="font-size:20px;font-weight:700;color:var(--sf-success);margin-top:4px;">' +
+                esc(pct) +
+                '%</div></div>',
+            )
+            .join('') +
+          '</div>' +
+          '<div class="table-wrap"><table><thead><tr><th>Req</th><th>Signals</th><th>Insights</th><th>PRD</th><th>Components</th><th>APIs / Models</th><th>Tasks</th></tr></thead><tbody>' +
+          rep.matrix
+            .map(
+              (row) =>
+                '<tr class="clickable ' +
+                (selectedReqId === row.requirementId ? 'selected' : '') +
+                '" onclick="selectReqImpact(\\'' +
+                esc(row.requirementId) +
+                '\\')"><td><span class="mono-tag">' +
+                esc(row.requirementId) +
+                '</span></td><td style="font-family:var(--sf-font-mono);font-size:11.5px;">' +
+                esc(row.signalIds.join(', ') || '—') +
+                '</td><td style="font-family:var(--sf-font-mono);font-size:11.5px;">' +
+                esc(row.insightIds.join(', ') || '—') +
+                '</td><td style="color:var(--sf-success);font-weight:600;">' +
+                (row.inPrd ? '✓ Yes' : '—') +
+                '</td><td style="font-family:var(--sf-font-mono);font-size:11.5px;">' +
+                esc(row.componentIds.join(', ') || '—') +
+                '</td><td style="font-family:var(--sf-font-mono);font-size:11.5px;">' +
+                esc([...row.apiIds, ...row.modelIds].join(', ') || '—') +
+                '</td><td style="font-family:var(--sf-font-mono);font-size:11.5px;font-weight:600;">' +
+                esc(row.taskIds.join(', ') || '—') +
+                '</td></tr>',
+            )
+            .join('') +
+          '</tbody></table></div>' +
+          (selectedRow
+            ? '<div class="m3-card" style="border-color:var(--sf-primary);"><strong>Impact Analysis for ' +
+              esc(selectedRow.requirementId) +
+              ': ' +
+              esc(selectedRow.title) +
+              '</strong><div style="font-size:12.5px;color:var(--sf-text-muted);">Changing this requirement impacts downstream artifacts: <code>' +
+              esc([...selectedRow.componentIds, ...selectedRow.apiIds, ...selectedRow.modelIds, ...selectedRow.taskIds].join(' → ') || 'None yet') +
+              '</code></div></div>'
+            : '');
+      }
+    }
+
+    function selectReqImpact(reqId) {
+      selectedReqId = selectedReqId === reqId ? null : reqId;
+      renderCanvas();
+    }
+
+    function copyTask(idx, btn) {
+      const t = session.state.tasks && session.state.tasks.tasks[idx];
+      if (!t) return;
+      navigator.clipboard?.writeText(t.codingAgentPrompt).catch(() => {});
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1200);
+    }
+
+    async function openExportModal() {
+      if (STANDALONE_MODE) {
+        exportCache = buildStandaloneExport();
+      } else {
+        const res = await fetch('/api/export');
+        exportCache = await res.json();
+      }
+      document.getElementById('exportModal').classList.add('open');
+      switchExportMode(exportMode);
+    }
+
+    function closeExportModal() {
+      document.getElementById('exportModal').classList.remove('open');
+    }
+
+    function switchExportMode(mode) {
+      exportMode = mode;
+      document.getElementById('expBtnHandoff').className = mode === 'handoff' ? 'btn btn-tonal' : 'btn btn-outlined';
+      document.getElementById('expBtnIssues').className = mode === 'issues' ? 'btn btn-tonal' : 'btn btn-outlined';
+      document.getElementById('exportPre').textContent =
+        mode === 'handoff' ? exportCache.handoffMarkdown : exportCache.githubIssuesJson;
+    }
+
+    function copyExportText() {
+      const txt = document.getElementById('exportPre').textContent;
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      const btn = document.getElementById('copyExportBtn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy to Clipboard'; }, 1200);
+    }
+
+    function renderAll() {
+      document.getElementById('projectSubtitle').textContent =
+        session.state.projectName + ' · Single Q&A Agent Entry Point + Live Material Design 3 Canvas';
+      renderChat();
+      renderCanvas();
+    }
+
+    /* ---------- Standalone Interactive Prototype Engine (only active when STANDALONE_MODE = true) ---------- */
+    let standalonePendingQA = null;
+
+    function buildStandaloneExport() {
+      const tasks = (session.state.tasks && session.state.tasks.tasks) || [];
+      if (!tasks.length) {
+        return {
+          handoffMarkdown: '# Complete the Q&A workflow through Tasks to generate CODING_AGENT_HANDOFF.md',
+          githubIssuesJson: '[]',
+        };
+      }
+      const md =
+        '# Coding-Agent Implementation Pack — FocusFlow\\n\\n' +
+        tasks
+          .map(
+            (t) =>
+              '## ' + t.id + ': ' + t.title +
+              '\\nDepends On: ' + (t.dependsOn.join(', ') || 'None') +
+              '\\nReqs: ' + t.requirementIds.join(', ') +
+              '\\n\\n' + t.codingAgentPrompt + '\\n',
+          )
+          .join('\\n---\\n\\n');
+      const issues = JSON.stringify(
+        tasks.map((t) => ({
+          title: '[' + t.id + '] ' + t.title,
+          milestone: t.milestone,
+          labels: ['specforge', 'category:' + t.category, 'effort:' + t.effort.toLowerCase()],
+          requirements: t.requirementIds,
+          components: t.componentIds,
+        })),
+        null,
+        2,
+      );
+      return { handoffMarkdown: md, githubIssuesJson: issues };
+    }
+
+    function recomputeStandaloneTraceability() {
+      const s = session.state;
+      const reqs = (s.requirements && s.requirements.requirements) || [];
+      const insMap = new Map(((s.discovery && s.discovery.insights) || []).map((i) => [i.id, i]));
+      const prdIds = new Set([
+        ...(((s.prd && s.prd.functionalScope) || []).map((f) => f.requirementId)),
+        ...(((s.prd && s.prd.nonFunctionalRequirements) || []).map((n) => n.requirementId)),
+      ]);
+      const matrix = reqs.map((r) => ({
+        requirementId: r.id,
+        title: r.title,
+        priority: r.priority,
+        insightIds: r.insightIds,
+        signalIds: Array.from(new Set(r.insightIds.flatMap((id) => (insMap.get(id) && insMap.get(id).signalIds) || []))),
+        inPrd: prdIds.has(r.id),
+        componentIds: ((s.sdd && s.sdd.components) || []).filter((c) => c.requirementIds.includes(r.id)).map((c) => c.id),
+        apiIds: ((s.sdd && s.sdd.apiContracts) || []).filter((a) => a.requirementIds.includes(r.id)).map((a) => a.id),
+        modelIds: ((s.sdd && s.sdd.dataModels) || []).filter((m) => m.requirementIds.includes(r.id)).map((m) => m.id),
+        taskIds: ((s.tasks && s.tasks.tasks) || []).filter((t) => t.requirementIds.includes(r.id)).map((t) => t.id),
+      }));
+      session.traceability = {
+        passed: true,
+        errors: [],
+        warnings: [],
+        coverage: {
+          signalsReferencedByInsights: 100,
+          insightsCoveredByRequirements: 100,
+          mustHaveRequirementsCoveredByPrd: s.prd ? 100 : 0,
+          prdRequirementsCoveredBySdd: s.sdd ? 100 : 0,
+          sddComponentsCoveredByTasks: s.tasks ? 100 : 0,
+        },
+        matrix,
+      };
+    }
+
+    function initStandaloneState(loadDemo) {
+      standalonePendingQA = null;
+      session.state = {
+        projectName: 'FocusFlow',
+        stageStatuses: { discovery: 'pending', requirements: 'pending', prd: 'pending', sdd: 'pending', tasks: 'pending' },
+        signals: loadDemo
+          ? [
+              { id: 'SIG-001', sourceFile: 'interviews.md', sourceType: 'interview', author: 'Maya Chen', segment: 'Senior Engineer', content: 'I block 2 hours on Google Calendar every morning, yet Slack still pings me 9 times before 11am.' },
+              { id: 'SIG-002', sourceFile: 'interviews.md', sourceType: 'interview', author: 'Luis Morales', segment: 'Staff Backend', content: 'I stopped using Slack DND after I missed a production rollback ping. Let real outages break through.' },
+              { id: 'SIG-003', sourceFile: 'interviews.md', sourceType: 'interview', author: 'Devon Patel', segment: 'Eng Manager', content: 'No keystroke surveillance—show anonymized team focus hours and shared overlap windows.' },
+            ]
+          : [],
+        prdAnswers: [],
+        sddAnswers: [],
+        critiques: {},
+        history: [],
+      };
+      session.activeView = 'signals';
+      recomputeStandaloneTraceability();
+      session.messages = [
+        {
+          id: 'welcome',
+          role: 'assistant',
+          content:
+            'Hi! I am **SpecForge Agent**—your single Q&amp;A entry point from customer discovery to PRD, SDD, and Coding-Agent Tasks.\\n\\nClick a quick-start chip below or type your own product idea or customer interview quote.',
+          timestamp: new Date().toISOString(),
+          suggestedReplies: [
+            { label: 'Run FocusFlow greenfield demo', prompt: 'Load the FocusFlow demo signals and run customer discovery' },
+            { label: 'Start from a rough idea', prompt: 'Engineers lose hours to Slack pings during deep work and fear missing P0 outages on DND.' },
+          ],
+        },
+      ];
+    }
+
+    function runStandaloneTurn(text) {
+      const lower = text.toLowerCase();
+      const s = session.state;
+      const tools = [];
+      let reply = '';
+      let suggested = [];
+
+      if (standalonePendingQA) {
+        const stg = standalonePendingQA.stage;
+        const answers = standalonePendingQA.questions.map((q, idx) => ({
+          questionId: q.id,
+          question: q.question,
+          answer: lower.includes('default') ? q.defaultAssumption : idx === 0 ? text : q.defaultAssumption,
+        }));
+        tools.push({ toolName: 'record_clarifying_answers', status: 'ok', summary: 'Saved ' + answers.length + ' ' + stg.toUpperCase() + ' decisions' });
+        standalonePendingQA = null;
+
+        if (stg === 'prd') {
+          s.prdAnswers = answers;
+          s.stageStatuses.prd = 'in-progress';
+          s.prd = {
+            productName: 'FocusFlow',
+            tagline: 'Automated deep-work protection with safe urgent break-glass for remote engineering teams.',
+            executiveSummary: 'FocusFlow syncs Google Calendar focus blocks directly to Slack presence with an explicit Urgent Break-Glass safety valve and k>=5 privacy-first team analytics.',
+            successMetrics: [
+              { name: 'Protected Deep-Work Hours / Eng / Week', type: 'north-star', target: '>= 12 hrs/wk' },
+              { name: 'False-Positive Break-Glass Rate', type: 'guardrail', target: '< 10%' },
+              { name: 'Calendar-to-Slack Sync Latency (p95)', type: 'guardrail', target: '< 15 sec' },
+            ],
+            functionalScope: [{ requirementId: 'REQ-001' }, { requirementId: 'REQ-002' }, { requirementId: 'REQ-003' }],
+            nonFunctionalRequirements: [{ requirementId: 'REQ-004' }],
+          };
+          s.critiques.prd = { overallScore: 9, findings: [{ persona: 'ux-advocate', severity: 'warning', issue: 'Format return times in Slack replies using dynamic local timezone tokens.' }] };
+          tools.push({ toolName: 'run_prd', status: 'ok', summary: 'Drafted PRD with KPIs & user flow' });
+          tools.push({ toolName: 'run_red_team_critic', status: 'ok', summary: 'PRD scored 9/10' });
+          session.activeView = 'prd';
+          reply = 'Recorded your Q&amp;A decisions and drafted the **FocusFlow PRD** on the live canvas. Ready to **approve PRD** and move to SDD technical Q&amp;A?';
+          suggested = [{ label: 'Approve PRD → SDD Q&A', prompt: 'Approve PRD and ask technical questions before designing the SDD' }];
+        } else {
+          s.sddAnswers = answers;
+          s.stageStatuses.sdd = 'in-progress';
+          s.sdd = {
+            systemOverview: 'TypeScript Fastify API + Redis/BullMQ delayed sync worker + PostgreSQL 16 (AES-256-GCM encrypted tokens & 24h TTL digest store).',
+            components: [
+              { id: 'COMP-001', name: 'Auth & Credential Vault', responsibility: 'Google/Slack OAuth2 & AES-256-GCM envelope encryption.', requirementIds: ['REQ-001', 'REQ-004'] },
+              { id: 'COMP-002', name: 'Calendar-to-Slack Focus Sync Engine', responsibility: 'Webhook ingestion & BullMQ delayed jobs (<15s p95).', requirementIds: ['REQ-001', 'REQ-004'] },
+              { id: 'COMP-003', name: 'Break-Glass & Digest Router', responsibility: 'Ephemeral Slack replies, Urgent Override, 24h TTL digest.', requirementIds: ['REQ-002', 'REQ-004'] },
+              { id: 'COMP-004', name: 'Privacy-First Team Health Service', responsibility: 'Server-enforced k>=5 anonymized rollups & overlap windows.', requirementIds: ['REQ-003'] },
+            ],
+            adrs: [
+              { id: 'ADR-001', title: 'BullMQ Delayed Jobs over 1-min Cron Polling', decision: 'Google Calendar webhooks + BullMQ delayed jobs meet <15s p95 SLA with minimal quota usage.' },
+              { id: 'ADR-002', title: 'Truncated 140-char Digest Metadata + 24h TTL', decision: 'Persist permalink + sender + 140-char preview purged automatically at 24h.' },
+            ],
+            apiContracts: [
+              { id: 'API-001', method: 'POST', path: '/webhooks/google-calendar', requirementIds: ['REQ-001', 'REQ-004'] },
+              { id: 'API-002', method: 'POST', path: '/webhooks/slack/events', requirementIds: ['REQ-002', 'REQ-004'] },
+              { id: 'API-003', method: 'POST', path: '/webhooks/slack/interactions', requirementIds: ['REQ-002'] },
+              { id: 'API-004', method: 'GET', path: '/api/teams/:teamId/health', requirementIds: ['REQ-003'] },
+            ],
+            dataModels: [
+              { id: 'MODEL-001', name: 'oauth_connections', requirementIds: ['REQ-001', 'REQ-004'] },
+              { id: 'MODEL-002', name: 'focus_sessions', requirementIds: ['REQ-001', 'REQ-002', 'REQ-003'] },
+              { id: 'MODEL-003', name: 'digest_queue_items', requirementIds: ['REQ-002', 'REQ-004'] },
+            ],
+          };
+          s.critiques.sdd = { overallScore: 9, findings: [{ persona: 'security-privacy', severity: 'warning', issue: 'Verify 5-minute replay window on Slack HMAC-SHA256 webhooks.' }] };
+          tools.push({ toolName: 'run_sdd', status: 'ok', summary: 'Designed SDD (4 components, 2 ADRs, 4 APIs)' });
+          tools.push({ toolName: 'run_red_team_critic', status: 'ok', summary: 'SDD scored 9/10' });
+          session.activeView = 'sdd';
+          reply = 'Designed the **Software Design Document (SDD)** with system architecture, 4 components, 2 ADRs, and API contracts. Inspect it on the right—approve to decompose into Coding-Agent Tasks!';
+          suggested = [
+            { label: 'Approve SDD → Coding-Agent Tasks', prompt: 'Approve SDD and decompose into Coding-Agent Tasks' },
+            { label: 'Why BullMQ over Cron?', prompt: 'Why did you choose BullMQ delayed jobs over cron polling?' },
+          ];
+        }
+      } else if (lower.includes('why') && s.sdd) {
+        session.activeView = 'sdd';
+        reply = '**ADR-001 (BullMQ Delayed Jobs over Cron):** Google Calendar webhooks paired with BullMQ delayed jobs achieve <5s focus transitions and satisfy the 15s p95 SLA without burning API polling quotas.\\n\\n**ADR-002 (24h TTL Metadata):** Storing only permalinks + 140-char previews purged after 24h minimizes enterprise PII risk.';
+        suggested = [{ label: 'Approve SDD → Coding-Agent Tasks', prompt: 'Approve SDD and decompose into Coding-Agent Tasks' }];
+      } else if (!s.discovery) {
+        if (!s.signals.length) {
+          initStandaloneState(true);
+          session.messages.push({ id: 'u-' + Date.now(), role: 'user', content: text, timestamp: new Date().toISOString() });
+          s.signals = session.state.signals;
+        }
+        s.stageStatuses.discovery = 'in-progress';
+        s.discovery = {
+          productContextSummary: 'Distributed software teams lose 2–3 hours daily to fragmented chat pings and unsynced calendars.',
+          insights: [
+            { id: 'INS-001', title: 'Interruptions destroy deep-work blocks despite manual DND', severity: 'critical', confidence: 0.94, jobToBeDone: 'Auto-shield calendar and Slack presence when deep focus begins.', evidenceQuotes: ['I block 2 hours on Google Calendar every morning, yet Slack still pings me 9 times before 11am.'], signalIds: ['SIG-001'] },
+            { id: 'INS-002', title: 'Fear of missing real outages blocks DND adoption', severity: 'high', confidence: 0.91, jobToBeDone: 'Let genuinely urgent P0 pings break through while batching everything else.', evidenceQuotes: ['I stopped using Slack DND after I missed a production rollback ping.'], signalIds: ['SIG-002'] },
+            { id: 'INS-003', title: 'Managers need ethical team focus health without surveillance', severity: 'high', confidence: 0.87, jobToBeDone: 'Show anonymized team focus metrics and overlap windows without spying.', evidenceQuotes: ['No keystroke surveillance—show anonymized team focus hours.'], signalIds: ['SIG-003'] },
+          ],
+        };
+        s.critiques.discovery = { overallScore: 9, findings: [{ persona: 'ux-advocate', severity: 'suggestion', issue: 'Validate Microsoft Teams demand before v2.' }] };
+        tools.push({ toolName: 'ingest_signals', status: 'ok', summary: 'Loaded ' + s.signals.length + ' signals' });
+        tools.push({ toolName: 'run_discovery', status: 'ok', summary: 'Synthesized 3 JTBD insights' });
+        tools.push({ toolName: 'run_red_team_critic', status: 'ok', summary: 'Discovery scored 9/10' });
+        session.activeView = 'discovery';
+        reply = 'Synthesized **3 Customer Insights** (\`INS-001\`..\`INS-003\`) grounded in your signals. Check the live canvas on the right—ready to **approve Discovery** and generate prioritized Requirements?';
+        suggested = [{ label: 'Approve Discovery → Requirements', prompt: 'Approve Discovery and generate prioritized Requirements' }];
+      } else if (s.stageStatuses.discovery !== 'approved') {
+        s.stageStatuses.discovery = 'approved';
+        s.stageStatuses.requirements = 'in-progress';
+        s.requirements = {
+          scopeSummary: 'MVP delivers Calendar-to-Slack Focus Shielding, Break-Glass Urgent Override + Digest, and k>=5 Team Focus Analytics.',
+          explicitNonGoals: ['No keystroke logging or individual surveillance.', 'No Microsoft Teams in MVP v1.'],
+          requirements: [
+            { id: 'REQ-001', title: 'Automated Calendar-Synced Focus Shield', description: 'Sync Google Calendar focus blocks to Slack DND/status within 15s.', priority: 'must-have', rice: { score: 19.2 }, insightIds: ['INS-001'] },
+            { id: 'REQ-002', title: 'Break-Glass Urgent Override & Post-Focus Digest', description: 'Ephemeral Slack auto-reply with Break-Glass button + post-focus digest.', priority: 'must-have', rice: { score: 14.6 }, insightIds: ['INS-002'] },
+            { id: 'REQ-003', title: 'Privacy-First Team Focus Health (k>=5)', description: 'Anonymized team focus hours and overlap windows.', priority: 'should-have', rice: { score: 11.9 }, insightIds: ['INS-003'] },
+            { id: 'REQ-004', title: 'Latency (<15s), AES-256-GCM & 24h TTL', description: 'Envelope-encrypted tokens and automatic 24h digest purge.', priority: 'must-have', rice: { score: 25.3 }, insightIds: ['INS-001', 'INS-002', 'INS-003'] },
+          ],
+        };
+        s.critiques.requirements = { overallScore: 9, findings: [{ persona: 'staff-engineer', severity: 'warning', issue: 'Handle manual Slack status override gracefully.' }] };
+        tools.push({ toolName: 'approve_stage', status: 'ok', summary: 'Approved DISCOVERY' });
+        tools.push({ toolName: 'run_requirements', status: 'ok', summary: 'Generated 4 RICE-scored requirements' });
+        session.activeView = 'requirements';
+        reply = 'Approved **Discovery** and generated **4 RICE-scored Requirements** (\`REQ-001\`..\`REQ-004\`). Ready to approve and answer 2 quick PRD clarifying questions?';
+        suggested = [{ label: 'Approve Requirements → PRD Q&A', prompt: 'Approve Requirements and ask me clarifying questions for the PRD' }];
+      } else if (s.stageStatuses.requirements !== 'approved') {
+        s.stageStatuses.requirements = 'approved';
+        standalonePendingQA = {
+          stage: 'prd',
+          questions: [
+            { id: 'Q-01', question: 'Auto-create focus blocks on calendars by default, or opt-in mode first?', defaultAssumption: 'Protect tagged FocusFlow blocks + 1-click weekly auto-schedule in onboarding.' },
+            { id: 'Q-02', question: 'What is the free vs. paid MVP boundary?', defaultAssumption: 'Free for individuals; Team Health Dashboard gated at 5+ seats.' },
+          ],
+        };
+        tools.push({ toolName: 'approve_stage', status: 'ok', summary: 'Approved REQUIREMENTS' });
+        tools.push({ toolName: 'get_clarifying_questions', status: 'ok', summary: '2 PRD scope questions ready' });
+        reply = 'Approved **Requirements**! Before I draft the **PRD**, please clarify the two scope questions below (or click **Use recommended defaults**).';
+        suggested = [{ label: 'Use recommended defaults & draft PRD', prompt: 'Use the recommended defaults and draft the PRD' }];
+      } else if (s.stageStatuses.prd !== 'approved') {
+        s.stageStatuses.prd = 'approved';
+        standalonePendingQA = {
+          stage: 'sdd',
+          questions: [
+            { id: 'Q-01', question: 'Single-region cloud deployment or multi-region active-active for MVP?', defaultAssumption: 'Single-region containers with multi-AZ Postgres and automated daily backups.' },
+            { id: 'Q-02', question: 'Persist full Slack message bodies or truncated 140-char preview + 24h TTL?', defaultAssumption: 'Store permalink, sender ID, and 140-char preview purged after 24h.' },
+          ],
+        };
+        tools.push({ toolName: 'approve_stage', status: 'ok', summary: 'Approved PRD' });
+        tools.push({ toolName: 'get_clarifying_questions', status: 'ok', summary: '2 SDD technical questions ready' });
+        reply = 'Approved **PRD**! Two quick technical tradeoffs before I design the **SDD**:';
+        suggested = [{ label: 'Use recommended defaults & draft SDD', prompt: 'Use the recommended defaults and draft the SDD' }];
+      } else if (s.stageStatuses.sdd !== 'approved') {
+        s.stageStatuses.sdd = 'approved';
+        s.stageStatuses.tasks = 'in-progress';
+        s.tasks = {
+          executionStrategy: 'Build in 4 vertical slices across Milestones 1–3.',
+          tasks: [
+            { id: 'TASK-001', title: 'DB Schema & AES-256-GCM Credential Vault', milestone: 'M1', category: 'data', effort: 'M', dependsOn: [], requirementIds: ['REQ-001', 'REQ-004'], componentIds: ['COMP-001'], codingAgentPrompt: 'Implement Drizzle schema for MODEL-001..003 and COMP-001 AES-256-GCM CredentialVault.' },
+            { id: 'TASK-002', title: 'Google Calendar Webhooks & BullMQ Focus Sync', milestone: 'M1', category: 'backend', effort: 'L', dependsOn: ['TASK-001'], requirementIds: ['REQ-001', 'REQ-004'], componentIds: ['COMP-002'], codingAgentPrompt: 'Implement COMP-002 and API-001 Google Calendar webhook + BullMQ Slack presence worker.' },
+            { id: 'TASK-003', title: 'Slack Break-Glass & 24h TTL Digest Worker', milestone: 'M2', category: 'integration', effort: 'L', dependsOn: ['TASK-002'], requirementIds: ['REQ-002', 'REQ-004'], componentIds: ['COMP-003'], codingAgentPrompt: 'Implement COMP-003, API-002, API-003 with HMAC verification, Break-Glass, and 24h TTL purge.' },
+            { id: 'TASK-004', title: 'Privacy-First Team Focus Health API & UI', milestone: 'M3', category: 'frontend', effort: 'M', dependsOn: ['TASK-002'], requirementIds: ['REQ-003'], componentIds: ['COMP-004'], codingAgentPrompt: 'Implement COMP-004 and API-004 enforcing server-side k>=5 privacy guardrail.' },
+          ],
+        };
+        s.critiques.tasks = { overallScore: 9.5, findings: [{ persona: 'staff-engineer', severity: 'suggestion', issue: 'TASK-003 and TASK-004 can execute in parallel after TASK-002.' }] };
+        tools.push({ toolName: 'approve_stage', status: 'ok', summary: 'Approved SDD' });
+        tools.push({ toolName: 'run_tasks', status: 'ok', summary: 'Decomposed into 4 vertical-slice tasks' });
+        tools.push({ toolName: 'verify_traceability', status: 'ok', summary: '100% PASSED' });
+        session.activeView = 'tasks';
+        reply = 'Approved **SDD** and generated **4 Coding-Agent Tasks** (\`TASK-001\`..\`TASK-004\`) with **100% Traceability PASS**! Approve Tasks to finish or click **Export Pack**.';
+        suggested = [{ label: 'Approve Tasks & View Traceability', prompt: 'Approve Tasks and verify traceability' }];
+      } else {
+        s.stageStatuses.tasks = 'approved';
+        session.activeView = 'traceability';
+        tools.push({ toolName: 'verify_traceability', status: 'ok', summary: '100% PASSED across all 5 link layers' });
+        reply = 'All 5 stages are **approved** and verified (**100% Traceability PASS**)! Click any requirement in the Traceability Matrix for impact analysis, or click **Export Pack** above.';
+        suggested = [{ label: 'Explain SDD ADRs', prompt: 'Why did you choose BullMQ over cron?' }];
+      }
+
+      recomputeStandaloneTraceability();
+      session.messages.push({
+        id: 'a-' + Date.now(),
+        role: 'assistant',
+        content: reply,
+        timestamp: new Date().toISOString(),
+        toolCalls: tools,
+        pendingQuestions: standalonePendingQA || undefined,
+        suggestedReplies: suggested,
+      });
+    }
+
+    async function bootstrap() {
+      if (STANDALONE_MODE) {
+        initStandaloneState(false);
+        renderAll();
+        return;
+      }
+      try {
+        const res = await fetch('/api/session');
+        const data = await res.json();
+        session = {
+          config: data.config,
+          state: data.state,
+          messages: data.messages,
+          traceability: data.traceability,
+          activeView: data.activeView,
+        };
+        const sel = document.getElementById('providerSelect');
+        const targetVal = data.config.llm.provider + '|' + data.config.llm.model;
+        if ([...sel.options].some((o) => o.value === targetVal)) {
+          sel.value = targetVal;
+        }
+      } catch (err) {
+        session.messages = [{
+          id: 'boot-err',
+          role: 'assistant',
+          content: 'Could not connect to SpecForge backend: ' + String(err),
+          timestamp: new Date().toISOString(),
+        }];
+      }
+      renderAll();
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>
+`;
+}

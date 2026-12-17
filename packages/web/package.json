@@ -1,0 +1,28 @@
+{
+  "name": "@specforge/web",
+  "version": "0.2.0",
+  "description": "Agent-first Google Material Design 3 Web Studio for SpecForge (Single Q&A Chat Entry Point + Live Spec Canvas).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "bin": {
+    "specforge-web": "./dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@specforge/core": "*"
+  }
+}

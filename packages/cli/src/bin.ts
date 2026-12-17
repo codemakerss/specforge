@@ -13,6 +13,8 @@ import { runPipelineCommand } from './commands/run.js';
 import { runStatusCommand } from './commands/status.js';
 import { runVerifyCommand } from './commands/verify.js';
 import { runExportCommand } from './commands/export.js';
+import { runChatCommand } from './commands/chat.js';
+import { runUiCommand } from './commands/ui.js';
 
 function parseStage(value: string): StageId {
   return StageIdSchema.parse(value);
@@ -27,9 +29,32 @@ const program = new Command();
 program
   .name('specforge')
   .description(
-    'Agentic PM-to-Engineering pipeline: Customer Signals -> Insights -> Requirements -> PRD -> SDD -> Coding-Agent Tasks',
+    'Agentic PM-to-Engineering studio & CLI: Single Q&A Agent -> Insights -> Requirements -> PRD -> SDD -> Coding-Agent Tasks',
   )
-  .version('0.1.0');
+  .version('0.2.0');
+
+program
+  .command('ui')
+  .description('Launch the Google Material Design 3 SpecForge Agent Studio (Q&A Chat + Live Spec Canvas) in your browser')
+  .option('-d, --dir <dir>', 'Project directory', '.')
+  .option('--port <port>', 'Local port', (v) => Number(v), 4173)
+  .option('-p, --provider <provider>', 'Override LLM provider (google|openai|anthropic|openai-compatible|mock)', parseProvider)
+  .option('-m, --model <model>', 'Override LLM model')
+  .option('--demo', 'Preload FocusFlow demo signals', false)
+  .action(async (opts: { dir?: string; port?: number; provider?: ProviderName; model?: string; demo?: boolean }) => {
+    await runUiCommand(opts);
+  });
+
+program
+  .command('chat')
+  .description('Start an interactive Q&A session with the single SpecForge Agent in your terminal')
+  .option('-d, --dir <dir>', 'Project directory', '.')
+  .option('-p, --provider <provider>', 'Override LLM provider (google|openai|anthropic|openai-compatible|mock)', parseProvider)
+  .option('-m, --model <model>', 'Override LLM model')
+  .option('--demo', 'Preload FocusFlow demo signals', false)
+  .action(async (opts: { dir?: string; provider?: ProviderName; model?: string; demo?: boolean }) => {
+    await runChatCommand(opts);
+  });
 
 program
   .command('init')

@@ -1,0 +1,226 @@
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import path from 'node:path';
+import {
+  ProjectConfigSchema,
+  ProviderNameSchema,
+  SpecForgeAgent,
+  loadProjectConfig,
+  renderGitHubIssues,
+  type ProviderName,
+} from '@specforge/core';
+import { renderAgentStudioHtml } from './ui.js';
+
+export interface StartWebServerOptions {
+  projectDir: string;
+  port?: number;
+  host?: string;
+  provider?: ProviderName;
+  model?: string;
+  loadDemo?: boolean;
+}
+
+export interface RunningWebServer {
+  server: http.Server;
+  url: string;
+  port: number;
+  agent: SpecForgeAgent;
+  close: () => Promise<void>;
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > 1_048_576) {
+      throw new Error('Request payload too large (max 1MB).');
+    }
+    chunks.push(buf);
+  }
+  const raw = Buffer.concat(chunks).toString('utf-8').trim();
+  if (!raw) return {};
+  return JSON.parse(raw) as Record<string, unknown>;
+}
+
+function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
+  const body = JSON.stringify(data);
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+function buildHandoffMarkdown(agent: SpecForgeAgent): string {
+  const state = agent.getState();
+  if (!state.tasks || !state.sdd || !state.prd) {
+    return '# Complete the Q&A workflow through Tasks to generate CODING_AGENT_HANDOFF.md\n';
+  }
+  const lines = [
+    `# Coding-Agent Implementation Pack — ${state.projectName}`,
+    '',
+    `> ${state.prd.tagline}`,
+    '',
+    '## System Overview',
+    state.sdd.systemOverview,
+    '',
+    '## Recommended Tech Stack',
+    ...state.sdd.techStack.map((t) => `- **${t.layer}:** ${t.choice} (${t.rationale})`),
+    '',
+    '## Ordered Execution Prompts',
+    ...state.tasks.tasks.flatMap((t) => [
+      '',
+      `### ${t.id}: ${t.title}`,
+      `- **Depends On:** ${t.dependsOn.join(', ') || 'None'}`,
+      `- **Requirements:** ${t.requirementIds.join(', ')}`,
+      `- **Components:** ${t.componentIds.join(', ')}`,
+      `- **Suggested Files:** ${t.suggestedFiles.map((f) => `\`${f}\``).join(', ')}`,
+      '',
+      t.codingAgentPrompt,
+      '',
+      '**Acceptance Checks:**',
+      ...t.acceptanceChecks.map((c) => `- [ ] ${c}`),
+    ]),
+    '',
+  ];
+  return lines.join('\n');
+}
+
+export function createWebRequestHandler(agent: SpecForgeAgent) {
+  const html = renderAgentStudioHtml({ standaloneDemo: false });
+
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+
+    try {
+      if (method === 'GET' && url.pathname === '/') {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(html);
+        return;
+      }
+
+      if (method === 'GET' && url.pathname === '/api/session') {
+        await agent.init();
+        sendJson(res, 200, {
+          config: agent.getConfig(),
+          state: agent.getState(),
+          messages: agent.getMessages(),
+          traceability: agent.getTraceability(),
+          activeView: agent.getActiveView(),
+          artifacts: agent.getArtifacts(),
+        });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/chat') {
+        const body = await readJsonBody(req);
+        const message = typeof body.message === 'string' ? body.message : '';
+        if (!message.trim()) {
+          sendJson(res, 400, { error: 'Field "message" must be a non-empty string.' });
+          return;
+        }
+        const turn = await agent.chat(message);
+        sendJson(res, 200, turn);
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/provider') {
+        const body = await readJsonBody(req);
+        const provider = ProviderNameSchema.parse(body.provider);
+        const model = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : undefined;
+        agent.setProvider({ provider, ...(model ? { model } : {}) });
+        sendJson(res, 200, { config: agent.getConfig() });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/reset') {
+        const body = await readJsonBody(req);
+        const turn = await agent.reset({ loadDemo: Boolean(body.loadDemo) });
+        sendJson(res, 200, turn);
+        return;
+      }
+
+      if (method === 'GET' && url.pathname === '/api/export') {
+        await agent.init();
+        const state = agent.getState();
+        const githubIssuesJson = state.tasks
+          ? JSON.stringify(renderGitHubIssues(state.tasks), null, 2)
+          : '[]';
+        sendJson(res, 200, {
+          handoffMarkdown: buildHandoffMarkdown(agent),
+          githubIssuesJson,
+        });
+        return;
+      }
+
+      sendJson(res, 404, { error: `Not found: ${method} ${url.pathname}` });
+    } catch (error) {
+      sendJson(res, 500, {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
+}
+
+export async function startWebServer(
+  options: StartWebServerOptions,
+): Promise<RunningWebServer> {
+  const projectDir = path.resolve(options.projectDir);
+  let baseConfig;
+  try {
+    baseConfig = await loadProjectConfig(projectDir);
+  } catch {
+    baseConfig = ProjectConfigSchema.parse({
+      projectName: path.basename(projectDir) || 'SpecForge',
+      llm: {
+        provider: options.provider ?? 'mock',
+        model: options.model ?? 'specforge-demo-v1',
+      },
+    });
+  }
+
+  const config = {
+    ...baseConfig,
+    llm: {
+      ...baseConfig.llm,
+      provider: options.provider ?? baseConfig.llm.provider,
+      model: options.model ?? baseConfig.llm.model,
+    },
+  };
+
+  const agent = new SpecForgeAgent({ projectDir, config });
+  if (options.loadDemo) {
+    await agent.reset({ loadDemo: true });
+  } else {
+    await agent.init();
+  }
+
+  const host = options.host ?? '127.0.0.1';
+  const requestedPort = options.port ?? 4173;
+  const server = http.createServer(createWebRequestHandler(agent));
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(requestedPort, host, () => resolve());
+  });
+
+  const address = server.address();
+  const port = typeof address === 'object' && address ? address.port : requestedPort;
+  const url = `http://${host}:${port}`;
+
+  return {
+    server,
+    url,
+    port,
+    agent,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      }),
+  };
+}
