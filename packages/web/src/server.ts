@@ -3,9 +3,11 @@ import path from 'node:path';
 import {
   ProjectConfigSchema,
   ProviderNameSchema,
+  StageIdSchema,
   SpecForgeAgent,
   loadProjectConfig,
   renderGitHubIssues,
+  type DashboardAction,
   type ProviderName,
 } from '@specforge/core';
 import { renderAgentStudioHtml } from './ui.js';
@@ -125,6 +127,42 @@ export function createWebRequestHandler(agent: SpecForgeAgent) {
           return;
         }
         const turn = await agent.chat(message);
+        sendJson(res, 200, turn);
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/action') {
+        const body = await readJsonBody(req);
+        const type = typeof body.type === 'string' ? body.type : '';
+        let action: DashboardAction;
+        if (type === 'ingest') {
+          const content = typeof body.content === 'string' ? body.content.trim() : '';
+          if (!content) {
+            sendJson(res, 400, { error: 'Field "content" is required for ingest.' });
+            return;
+          }
+          action = {
+            type: 'ingest',
+            content,
+            author: typeof body.author === 'string' ? body.author.trim() || undefined : undefined,
+            segment: typeof body.segment === 'string' ? body.segment.trim() || undefined : undefined,
+          };
+        } else if (type === 'draft' || type === 'approve') {
+          const stage = StageIdSchema.parse(body.stage);
+          action = { type, stage };
+        } else if (type === 'revise') {
+          const stage = StageIdSchema.parse(body.stage);
+          const feedback = typeof body.feedback === 'string' ? body.feedback.trim() : '';
+          if (!feedback) {
+            sendJson(res, 400, { error: 'Field "feedback" is required for revise.' });
+            return;
+          }
+          action = { type: 'revise', stage, feedback };
+        } else {
+          sendJson(res, 400, { error: `Unsupported action type: "${type}"` });
+          return;
+        }
+        const turn = await agent.performAction(action);
         sendJson(res, 200, turn);
         return;
       }

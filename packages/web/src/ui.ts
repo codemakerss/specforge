@@ -122,6 +122,45 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       flex-wrap: wrap;
     }
 
+    /* Material Design 3 Segmented Mode Switch */
+    .mode-switch {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: var(--sf-radius-pill);
+      background: var(--sf-surface-high);
+      border: 1px solid var(--sf-border);
+      gap: 2px;
+    }
+
+    .mode-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 13px;
+      border-radius: var(--sf-radius-pill);
+      border: none;
+      background: transparent;
+      color: var(--sf-text-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .mode-btn:hover {
+      color: var(--sf-text);
+    }
+
+    .mode-btn.active {
+      background: var(--sf-surface);
+      color: var(--sf-primary);
+      font-weight: 600;
+      box-shadow: var(--sf-shadow-1);
+    }
+
     .chip-select {
       display: inline-flex;
       align-items: center;
@@ -217,6 +256,117 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       padding: 16px;
       min-height: 0;
       overflow: hidden;
+    }
+
+    /* Classic Dashboard Mode (3-column Google M3 Workspace) */
+    .workspace.mode-dashboard {
+      grid-template-columns: 272px minmax(0, 1fr) 320px;
+    }
+
+    .workspace.mode-agent .dash-sidebar,
+    .workspace.mode-agent .dash-inspector {
+      display: none;
+    }
+
+    .workspace.mode-dashboard .agent-pane {
+      display: none;
+    }
+
+    .dash-sidebar,
+    .dash-inspector {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .side-card {
+      background: var(--sf-surface);
+      border: 1px solid var(--sf-border);
+      border-radius: var(--sf-radius-lg);
+      padding: 16px;
+      box-shadow: var(--sf-shadow-1);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .side-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--sf-text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .stepper-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--sf-text-muted);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.14s ease;
+    }
+
+    .stepper-btn:hover {
+      background: var(--sf-surface-low);
+      color: var(--sf-text);
+    }
+
+    .stepper-btn.active {
+      background: var(--sf-primary-container);
+      color: var(--sf-on-primary-container);
+      font-weight: 600;
+    }
+
+    .cov-track {
+      height: 6px;
+      border-radius: var(--sf-radius-pill);
+      background: var(--sf-surface-high);
+      overflow: hidden;
+      margin-top: 4px;
+    }
+
+    .cov-fill {
+      height: 100%;
+      border-radius: var(--sf-radius-pill);
+      background: var(--sf-success);
+      transition: width 0.25s ease;
+    }
+
+    .field-input,
+    .field-textarea {
+      width: 100%;
+      border: 1px solid var(--sf-border-strong);
+      border-radius: 12px;
+      background: var(--sf-surface-low);
+      color: var(--sf-text);
+      font-family: inherit;
+      font-size: 12.5px;
+      padding: 8px 11px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .field-input:focus,
+    .field-textarea:focus {
+      border-color: var(--sf-primary);
+      background: var(--sf-surface);
+      box-shadow: 0 0 0 3px var(--sf-primary-container);
     }
 
     /* Left Pane: Conversational Agent Entry Point */
@@ -633,12 +783,16 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
 
     @media (max-width: 980px) {
       .mobile-switcher { display: flex; }
-      .workspace {
+      .workspace,
+      .workspace.mode-dashboard {
         grid-template-columns: 1fr;
         padding: 10px;
+        overflow-y: auto;
       }
-      .agent-pane.mobile-hidden,
-      .canvas-pane.mobile-hidden { display: none; }
+      .workspace.mode-agent .agent-pane.mobile-hidden,
+      .workspace.mode-agent .canvas-pane.mobile-hidden { display: none; }
+      .workspace.mode-dashboard .mobile-switcher { display: none; }
+      .workspace.mode-dashboard .canvas-pane { display: flex; min-height: 460px; }
       .grid-2, .grid-3 { grid-template-columns: 1fr; }
     }
   </style>
@@ -658,6 +812,17 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       </div>
 
       <div class="topbar-controls">
+        <div class="mode-switch" role="tablist" aria-label="Workspace Mode">
+          <button id="modeBtnAgent" class="mode-btn active" role="tab" aria-selected="true" onclick="setUiMode('agent')">
+            <span>✦</span>
+            <span>Agent Q&amp;A</span>
+          </button>
+          <button id="modeBtnDashboard" class="mode-btn" role="tab" aria-selected="false" onclick="setUiMode('dashboard')">
+            <span>⊞</span>
+            <span>Dashboard</span>
+          </button>
+        </div>
+
         <label class="chip-select">
           <span>Model</span>
           <select id="providerSelect" onchange="onProviderChange()">
@@ -678,12 +843,35 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       </div>
     </header>
 
-    <div class="mobile-switcher">
+    <div id="mobileSwitcher" class="mobile-switcher">
       <button id="mobBtnChat" class="btn btn-primary" onclick="setMobilePane('chat')">Q&amp;A Agent</button>
       <button id="mobBtnCanvas" class="btn btn-outlined" onclick="setMobilePane('canvas')">Live Spec Canvas</button>
     </div>
 
-    <div class="workspace">
+    <div id="workspace" class="workspace mode-agent">
+      <!-- Dashboard Mode Left Sidebar: Pipeline Stepper & Coverage -->
+      <aside id="dashSidebar" class="dash-sidebar" aria-label="Pipeline Navigation">
+        <div class="side-card">
+          <div class="side-title">
+            <span>Pipeline Stages</span>
+            <span id="dashProgressCount" style="font-family:var(--sf-font-mono);">0/5</span>
+          </div>
+          <nav id="dashStepper" style="display:flex;flex-direction:column;gap:4px;"></nav>
+        </div>
+        <div class="side-card">
+          <div class="side-title">
+            <span>Coverage Health</span>
+            <button class="btn btn-outlined" style="padding:2px 8px;font-size:11px;" onclick="setCanvasTab('traceability')">Matrix</button>
+          </div>
+          <div id="dashCoverage" style="display:flex;flex-direction:column;gap:8px;font-size:12px;"></div>
+        </div>
+        <div class="side-card" style="background:var(--sf-surface-low);">
+          <div class="side-title"><span>Prefer Q&amp;A?</span></div>
+          <p style="margin:0;font-size:12px;color:var(--sf-text-muted);">Switch back to Agent Q&amp;A anytime—all signals, approvals, and revisions stay synced.</p>
+          <button class="btn btn-tonal" onclick="setUiMode('agent')">✦ Switch to Agent Q&amp;A</button>
+        </div>
+      </aside>
+
       <!-- Single Entry Point: Conversational Q&A Agent -->
       <section id="agentPane" class="agent-pane" aria-label="SpecForge Q&A Agent">
         <div class="agent-header">
@@ -710,6 +898,12 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
         <nav id="stageRail" class="stage-rail"></nav>
         <div id="canvasBody" class="canvas-body"></div>
       </section>
+
+      <!-- Dashboard Mode Right Inspector: HITL Gate & Red-Team Board -->
+      <aside id="dashInspector" class="dash-inspector" aria-label="HITL Gate and Red-Team Inspector">
+        <div id="dashHitlCard" class="side-card"></div>
+        <div id="dashCriticCard" class="side-card"></div>
+      </aside>
     </div>
   </div>
 
@@ -765,6 +959,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       activeView: 'signals',
     };
 
+    let uiMode = 'agent';
     let selectedReqId = null;
     let exportCache = { handoffMarkdown: '', githubIssuesJson: '[]' };
     let exportMode = 'handoff';
@@ -822,9 +1017,25 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       badge.className = 'status-pill ' + (busy ? 'pill-primary' : 'pill-neutral');
     }
 
+    function setUiMode(mode) {
+      uiMode = mode === 'dashboard' ? 'dashboard' : 'agent';
+      const ws = document.getElementById('workspace');
+      const bAgent = document.getElementById('modeBtnAgent');
+      const bDash = document.getElementById('modeBtnDashboard');
+      const mob = document.getElementById('mobileSwitcher');
+
+      ws.className = 'workspace mode-' + uiMode;
+      bAgent.className = 'mode-btn ' + (uiMode === 'agent' ? 'active' : '');
+      bAgent.setAttribute('aria-selected', uiMode === 'agent' ? 'true' : 'false');
+      bDash.className = 'mode-btn ' + (uiMode === 'dashboard' ? 'active' : '');
+      bDash.setAttribute('aria-selected', uiMode === 'dashboard' ? 'true' : 'false');
+      if (mob) mob.style.display = uiMode === 'dashboard' ? 'none' : '';
+      renderAll();
+    }
+
     function setCanvasTab(tabId) {
       session.activeView = tabId;
-      renderCanvas();
+      renderAll();
     }
 
     function onComposerKeydown(e) {
@@ -1111,19 +1322,35 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       const s = session.state;
 
       if (view === 'signals') {
+        const ingestFormHtml =
+          uiMode === 'dashboard'
+            ? '<div class="m3-card"><strong style="font-size:13px;">Add Customer Signal</strong>' +
+              '<div class="grid-2">' +
+              '<input id="dashSigAuthor" class="field-input" type="text" placeholder="Customer name (e.g. Jordan Lee)" />' +
+              '<input id="dashSigSegment" class="field-input" type="text" placeholder="Role / Segment (e.g. Staff Eng)" />' +
+              '</div>' +
+              '<textarea id="dashSigQuote" class="field-textarea" rows="2" placeholder="Paste customer quote, interview note, or support ticket..."></textarea>' +
+              '<div><button class="btn btn-primary" onclick="submitDashboardSignal()">+ Ingest Signal</button></div></div>'
+            : '';
+
         if (!s.signals.length) {
-          body.innerHTML = renderEmpty(
-            'Start with Customer Signals or a Rough Idea',
-            'Tell the Q&A Agent on the left what customers are struggling with, or load the bundled FocusFlow greenfield demo.',
-            'Load FocusFlow Demo & Run Discovery',
-            'Load the FocusFlow demo signals and run customer discovery',
-          );
+          body.innerHTML =
+            ingestFormHtml +
+            renderEmpty(
+              'Start with Customer Signals or a Rough Idea',
+              uiMode === 'dashboard'
+                ? 'Ingest a customer quote above, or click Load Demo in the top bar to populate FocusFlow.'
+                : 'Tell the Q&A Agent on the left what customers are struggling with, or load the bundled FocusFlow greenfield demo.',
+              'Load FocusFlow Demo & Run Discovery',
+              'Load the FocusFlow demo signals and run customer discovery',
+            );
           return;
         }
         body.innerHTML =
-          '<div class="section-head"><div><h2>Customer Feedback Signals</h2><p>Grounded source quotes ingested via files or Q&amp;A chat</p></div><span class="status-pill pill-primary">' +
+          '<div class="section-head"><div><h2>Customer Feedback Signals</h2><p>Grounded source quotes ingested via files, Dashboard, or Q&amp;A chat</p></div><span class="status-pill pill-primary">' +
           s.signals.length +
           ' signals</span></div>' +
+          ingestFormHtml +
           s.signals
             .map(
               (sig) =>
@@ -1543,11 +1770,218 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       setTimeout(() => { btn.textContent = 'Copy to Clipboard'; }, 1200);
     }
 
+    async function performDashboardAction(action) {
+      if (isBusy) return;
+      setBusy(true, 'Updating...');
+      try {
+        if (STANDALONE_MODE) {
+          await new Promise((r) => setTimeout(r, 220));
+          runStandaloneAction(action);
+        } else {
+          const res = await fetch('/api/action', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(action),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Action failed');
+          session.state = data.state;
+          session.traceability = data.traceability;
+          session.activeView = data.activeView;
+          session.messages.push(data.message);
+        }
+      } catch (err) {
+        session.messages.push({
+          id: 'act-err-' + Date.now(),
+          role: 'assistant',
+          content: 'Error: ' + (err && err.message ? err.message : String(err)),
+          timestamp: new Date().toISOString(),
+        });
+      } finally {
+        setBusy(false, 'Ready');
+        renderAll();
+      }
+    }
+
+    function submitDashboardSignal() {
+      const contentEl = document.getElementById('dashSigQuote');
+      const authorEl = document.getElementById('dashSigAuthor');
+      const segmentEl = document.getElementById('dashSigSegment');
+      const content = contentEl ? contentEl.value.trim() : '';
+      if (!content) {
+        contentEl && contentEl.focus();
+        return;
+      }
+      performDashboardAction({
+        type: 'ingest',
+        content,
+        author: authorEl ? authorEl.value.trim() : '',
+        segment: segmentEl ? segmentEl.value.trim() : '',
+      });
+    }
+
+    function submitDashboardRevision(stage) {
+      const el = document.getElementById('dashFeedbackInput');
+      const feedback = el ? el.value.trim() : '';
+      if (!feedback) {
+        el && el.focus();
+        return;
+      }
+      performDashboardAction({ type: 'revise', stage, feedback });
+    }
+
+    function renderDashboardChrome() {
+      const s = session.state;
+      const st = s.stageStatuses;
+      const approvedCount = Object.values(st).filter((v) => v === 'approved').length;
+      const progEl = document.getElementById('dashProgressCount');
+      if (progEl) progEl.textContent = approvedCount + '/5 approved';
+
+      const stepper = document.getElementById('dashStepper');
+      if (stepper) {
+        const items = [
+          { id: 'signals', label: '0. Signals', badge: String(s.signals.length), cls: 'pill-neutral' },
+          { id: 'discovery', label: '1. Insights', badge: st.discovery === 'approved' ? '✓' : st.discovery === 'in-progress' ? 'Gate' : '—', cls: st.discovery === 'approved' ? 'pill-success' : st.discovery === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
+          { id: 'requirements', label: '2. Requirements', badge: st.requirements === 'approved' ? '✓' : st.requirements === 'in-progress' ? 'Gate' : '—', cls: st.requirements === 'approved' ? 'pill-success' : st.requirements === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
+          { id: 'prd', label: '3. PRD', badge: st.prd === 'approved' ? '✓' : st.prd === 'in-progress' ? 'Gate' : '—', cls: st.prd === 'approved' ? 'pill-success' : st.prd === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
+          { id: 'sdd', label: '4. SDD', badge: st.sdd === 'approved' ? '✓' : st.sdd === 'in-progress' ? 'Gate' : '—', cls: st.sdd === 'approved' ? 'pill-success' : st.sdd === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
+          { id: 'tasks', label: '5. Tasks', badge: st.tasks === 'approved' ? '✓' : st.tasks === 'in-progress' ? 'Gate' : '—', cls: st.tasks === 'approved' ? 'pill-success' : st.tasks === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
+          { id: 'traceability', label: 'Traceability Matrix', badge: session.traceability.matrix.length ? (session.traceability.passed ? 'PASS' : 'ERR') : '—', cls: session.traceability.matrix.length ? (session.traceability.passed ? 'pill-success' : 'pill-error') : 'pill-neutral' },
+        ];
+        stepper.innerHTML = items
+          .map(
+            (it) =>
+              '<button class="stepper-btn ' +
+              (session.activeView === it.id ? 'active' : '') +
+              '" onclick="setCanvasTab(\\'' +
+              it.id +
+              '\\')"><span>' +
+              esc(it.label) +
+              '</span><span class="status-pill ' +
+              it.cls +
+              '" style="padding:2px 8px;font-size:11px;">' +
+              esc(it.badge) +
+              '</span></button>',
+          )
+          .join('');
+      }
+
+      const covEl = document.getElementById('dashCoverage');
+      if (covEl) {
+        const cov = session.traceability.coverage;
+        const rows = [
+          ['Signals → Insights', s.discovery ? cov.signalsReferencedByInsights : 0],
+          ['Insights → Reqs', s.requirements ? cov.insightsCoveredByRequirements : 0],
+          ['Must-Have → PRD', s.prd ? cov.mustHaveRequirementsCoveredByPrd : 0],
+          ['PRD → SDD', s.sdd ? cov.prdRequirementsCoveredBySdd : 0],
+          ['SDD → Tasks', s.tasks ? cov.sddComponentsCoveredByTasks : 0],
+        ];
+        covEl.innerHTML = rows
+          .map(
+            ([label, pct]) =>
+              '<div><div style="display:flex;justify-content:space-between;"><span style="color:var(--sf-text-muted);">' +
+              esc(label) +
+              '</span><strong style="font-family:var(--sf-font-mono);color:' +
+              (pct > 0 ? 'var(--sf-success)' : 'var(--sf-text-subtle)') +
+              ';">' +
+              esc(pct) +
+              '%</strong></div><div class="cov-track"><div class="cov-fill" style="width:' +
+              pct +
+              '%;"></div></div></div>',
+          )
+          .join('');
+      }
+
+      const hitl = document.getElementById('dashHitlCard');
+      const critic = document.getElementById('dashCriticCard');
+      if (!hitl || !critic) return;
+
+      const view = session.activeView;
+      if (view === 'signals' || view === 'traceability') {
+        hitl.innerHTML =
+          '<div class="side-title"><span>Workspace Actions</span></div>' +
+          '<p style="margin:0;font-size:12.5px;color:var(--sf-text-muted);">' +
+          (view === 'signals'
+            ? 'Ingest customer quotes on the left or run Customer Discovery directly.'
+            : 'Deterministic Traceability verifies every ID link across all 5 stages with zero LLM cost.') +
+          '</p>' +
+          (view === 'signals'
+            ? '<button class="btn btn-primary" onclick="' +
+              (s.signals.length
+                ? "performDashboardAction({ type: 'draft', stage: 'discovery' })"
+                : "sendMessage('Load the FocusFlow demo signals and run customer discovery')") +
+              '">▶ ' +
+              (s.signals.length ? 'Run Discovery Insights' : 'Load Demo & Run Discovery') +
+              '</button>'
+            : '<button class="btn btn-primary" onclick="openExportModal()">Export Coding-Agent Pack</button>');
+
+        critic.innerHTML =
+          '<div class="side-title"><span>Red-Team Board</span></div>' +
+          '<p style="margin:0;font-size:12.5px;color:var(--sf-text-muted);">Select Insights, Requirements, PRD, SDD, or Tasks to inspect Staff Engineer, Security &amp; Privacy, and UX Advocate critique findings.</p>';
+        return;
+      }
+
+      const hasArtifact = Boolean(s[view]);
+      const stageStatus = st[view];
+      const pillCls = stageStatus === 'approved' ? 'pill-success' : hasArtifact ? 'pill-warning' : 'pill-neutral';
+      const pillTxt = stageStatus === 'approved' ? '✓ Approved' : hasArtifact ? '⏸ Awaiting Review' : '○ Not Drafted';
+
+      hitl.innerHTML =
+        '<div class="side-title"><span>HITL Approval Gate</span><span class="status-pill ' +
+        pillCls +
+        '" style="padding:2px 8px;font-size:11px;">' +
+        pillTxt +
+        '</span></div>' +
+        (hasArtifact
+          ? '<p style="margin:0;font-size:12.5px;color:var(--sf-text-muted);">Review <strong>' +
+            esc(view.toUpperCase()) +
+            '</strong>. Approve to advance downstream or request a targeted revision.</p>' +
+            '<textarea id="dashFeedbackInput" class="field-textarea" rows="3" placeholder="Optional PM feedback (e.g., Add Slack /focus command fallback)..."></textarea>' +
+            '<button class="btn btn-primary" onclick="performDashboardAction({ type: \\'approve\\', stage: \\'' +
+            esc(view) +
+            '\\' })">✓ Approve &amp; Continue</button>' +
+            '<button class="btn btn-outlined" onclick="submitDashboardRevision(\\'' +
+            esc(view) +
+            '\\')">↻ Request Revision</button>'
+          : '<p style="margin:0;font-size:12.5px;color:var(--sf-text-muted);">This stage has not been generated yet.</p>' +
+            '<button class="btn btn-primary" onclick="performDashboardAction({ type: \\'draft\\', stage: \\'' +
+            esc(view) +
+            '\\' })">▶ Generate ' +
+            esc(view.toUpperCase()) +
+            '</button>');
+
+      const rep = s.critiques && s.critiques[view];
+      critic.innerHTML =
+        '<div class="side-title"><span>Red-Team Critique Board</span>' +
+        (rep ? '<span class="status-pill pill-success" style="padding:2px 8px;font-size:11px;">' + esc(rep.overallScore) + '/10</span>' : '') +
+        '</div>' +
+        (rep && rep.findings.length
+          ? rep.findings
+              .map(
+                (f) =>
+                  '<div class="m3-card" style="padding:10px;gap:4px;"><div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:11.5px;font-family:var(--sf-font-mono);">' +
+                  esc(f.persona) +
+                  '</strong><span class="status-pill ' +
+                  (f.severity === 'blocker' ? 'pill-error' : f.severity === 'warning' ? 'pill-warning' : 'pill-primary') +
+                  '" style="padding:1px 7px;font-size:10.5px;">' +
+                  esc(f.severity) +
+                  '</span></div><div style="font-size:12px;color:var(--sf-text-muted);">' +
+                  esc(f.issue) +
+                  '</div></div>',
+              )
+              .join('')
+          : '<p style="margin:0;font-size:12px;color:var(--sf-text-muted);">Red-Team findings will appear here once this stage is drafted.</p>');
+    }
+
     function renderAll() {
       document.getElementById('projectSubtitle').textContent =
-        session.state.projectName + ' · Single Q&A Agent Entry Point + Live Material Design 3 Canvas';
+        session.state.projectName +
+        (uiMode === 'agent'
+          ? ' · Agent Q&A Mode + Live Material Design 3 Canvas'
+          : ' · Classic Dashboard Mode (Synced with Agent)');
       renderChat();
       renderCanvas();
+      renderDashboardChrome();
     }
 
     /* ---------- Standalone Interactive Prototype Engine (only active when STANDALONE_MODE = true) ---------- */
@@ -1838,6 +2272,64 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
         pendingQuestions: standalonePendingQA || undefined,
         suggestedReplies: suggested,
       });
+    }
+
+    function runStandaloneAction(action) {
+      const s = session.state;
+      if (action.type === 'ingest') {
+        const id = 'SIG-' + String(s.signals.length + 1).padStart(3, '0');
+        s.signals.unshift({
+          id,
+          sourceFile: 'dashboard-input.md',
+          sourceType: 'note',
+          author: action.author || 'Customer',
+          segment: action.segment || 'Discovery',
+          content: action.content,
+        });
+        recomputeStandaloneTraceability();
+        session.messages.push({
+          id: 'a-' + Date.now(),
+          role: 'assistant',
+          content: 'Ingested **' + id + '** from Dashboard Mode.',
+          timestamp: new Date().toISOString(),
+          toolCalls: [{ toolName: 'ingest_signals', status: 'ok', summary: 'Added ' + id }],
+        });
+        return;
+      }
+      if (action.type === 'revise') {
+        const stage = action.stage;
+        if (stage === 'discovery' && s.discovery) {
+          s.discovery.productContextSummary += ' (Revised: ' + action.feedback + ')';
+        } else if (stage === 'requirements' && s.requirements) {
+          s.requirements.scopeSummary += ' (Revised: ' + action.feedback + ')';
+        } else if (stage === 'prd' && s.prd) {
+          s.prd.executiveSummary += ' (Revised: ' + action.feedback + ')';
+        } else if (stage === 'sdd' && s.sdd) {
+          s.sdd.systemOverview += ' (Revised: ' + action.feedback + ')';
+        } else if (stage === 'tasks' && s.tasks) {
+          s.tasks.executionStrategy += ' (Revised: ' + action.feedback + ')';
+        }
+        if (s.critiques[stage]) {
+          s.critiques[stage].overallScore = Math.min(10, Number((s.critiques[stage].overallScore + 0.4).toFixed(1)));
+        }
+        session.messages.push({
+          id: 'a-' + Date.now(),
+          role: 'assistant',
+          content: 'Revised **' + stage.toUpperCase() + '** with Dashboard feedback: "' + action.feedback + '"',
+          timestamp: new Date().toISOString(),
+          toolCalls: [{ toolName: 'run_' + stage, status: 'ok', summary: 'Incorporated PM feedback' }],
+        });
+        return;
+      }
+      if (action.type === 'draft' || action.type === 'approve') {
+        if (action.type === 'approve') {
+          standalonePendingQA = null;
+        }
+        runStandaloneTurn(action.type === 'approve' ? 'Approve ' + action.stage : 'Proceed');
+        if (standalonePendingQA && uiMode === 'dashboard') {
+          runStandaloneTurn('Use recommended defaults');
+        }
+      }
     }
 
     async function bootstrap() {

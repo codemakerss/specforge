@@ -43,6 +43,7 @@ import type {
   AgentMessage,
   AgentToolTrace,
   AgentTurnResult,
+  DashboardAction,
   SpecForgeAgentOptions,
   SuggestedReply,
 } from './types.js';
@@ -214,6 +215,104 @@ export class SpecForgeAgent {
       id: `msg-${Date.now()}-a`,
       role: 'assistant',
       content: assistantText,
+      timestamp: new Date().toISOString(),
+      toolCalls: traces.length > 0 ? traces : undefined,
+      suggestedReplies: this.buildSuggestedReplies(),
+      pendingQuestions: this.pendingQuestions,
+      activeView: this.activeView,
+    };
+    this.messages.push(assistantMsg);
+
+    return {
+      message: assistantMsg,
+      state: this.state,
+      traceability,
+      activeView: this.activeView,
+      artifacts: this.artifacts,
+    };
+  }
+
+  async performAction(action: DashboardAction): Promise<AgentTurnResult> {
+    await this.init();
+    const traces: AgentToolTrace[] = [];
+    const ctx: ToolExecutionContext = {
+      projectDir: this.projectDir,
+      config: this.config,
+      provider: this.provider,
+      state: this.state,
+      traces,
+      pendingQuestions: this.pendingQuestions,
+      setActiveView: (v) => {
+        this.activeView = v;
+      },
+      setArtifacts: (a) => {
+        this.artifacts = a;
+      },
+      setPendingQuestions: (p) => {
+        this.pendingQuestions = p;
+      },
+    };
+
+    let summary = '';
+
+    if (action.type === 'ingest') {
+      const sig = await executeIngestSignal(ctx, {
+        content: action.content,
+        author: action.author,
+        segment: action.segment,
+        sourceType: 'note',
+        sourceFile: 'dashboard-input.md',
+      });
+      summary = `Ingested new signal **${sig.id}** from Dashboard Mode.`;
+    } else if (action.type === 'draft') {
+      if (action.stage === 'discovery') {
+        const res = await executeRunDiscovery(ctx);
+        summary = `Drafted **${res.discovery.insights.length} Customer Insights** (Red-Team: **${res.critique.score}/10**).`;
+      } else if (action.stage === 'requirements') {
+        const res = await executeRunRequirements(ctx);
+        summary = `Drafted **${res.requirements.requirements.length} Requirements** (Red-Team: **${res.critique.score}/10**).`;
+      } else if (action.stage === 'prd') {
+        const res = await executeRunPrd(ctx);
+        summary = `Drafted **PRD** for **${res.prd.productName}** (Red-Team: **${res.critique.score}/10**).`;
+      } else if (action.stage === 'sdd') {
+        const res = await executeRunSdd(ctx);
+        summary = `Designed **SDD** (${res.sdd.components.length} components, Red-Team: **${res.critique.score}/10**).`;
+      } else {
+        const res = await executeRunTasks(ctx);
+        executeVerifyTraceability(ctx);
+        summary = `Decomposed **${res.tasks.tasks.length} Coding-Agent Tasks** (Red-Team: **${res.critique.score}/10**).`;
+      }
+    } else if (action.type === 'revise') {
+      summary = await this.reviseStageById(ctx, action.stage, action.feedback);
+    } else if (action.type === 'approve') {
+      await executeApproveStage(ctx, action.stage);
+      if (action.stage === 'discovery' && !this.state.requirements) {
+        const res = await executeRunRequirements(ctx);
+        summary = `Approved **Discovery** and drafted **${res.requirements.requirements.length} Requirements** (Red-Team: **${res.critique.score}/10**).`;
+      } else if (action.stage === 'requirements' && !this.state.prd) {
+        const res = await executeRunPrd(ctx);
+        summary = `Approved **Requirements** and drafted the **PRD** for **${res.prd.productName}** (Red-Team: **${res.critique.score}/10**).`;
+      } else if (action.stage === 'prd' && !this.state.sdd) {
+        const res = await executeRunSdd(ctx);
+        summary = `Approved **PRD** and designed the **SDD** (${res.sdd.components.length} components, Red-Team: **${res.critique.score}/10**).`;
+      } else if (action.stage === 'sdd' && !this.state.tasks) {
+        const res = await executeRunTasks(ctx);
+        const trace = executeVerifyTraceability(ctx);
+        summary = `Approved **SDD** and generated **${res.tasks.tasks.length} Coding-Agent Tasks** (Traceability: **${trace.passed ? 'PASS' : 'FAIL'}**).`;
+      } else if (action.stage === 'tasks') {
+        const trace = executeVerifyTraceability(ctx);
+        ctx.setActiveView('traceability');
+        summary = `Approved **Tasks**! All 5 stages complete (**${trace.passed ? '100% Traceability PASS' : 'Needs Review'}**).`;
+      } else {
+        summary = `Approved **${action.stage.toUpperCase()}**.`;
+      }
+    }
+
+    const traceability = verifyTraceability(this.state);
+    const assistantMsg: AgentMessage = {
+      id: `msg-${Date.now()}-act`,
+      role: 'assistant',
+      content: summary,
       timestamp: new Date().toISOString(),
       toolCalls: traces.length > 0 ? traces : undefined,
       suggestedReplies: this.buildSuggestedReplies(),

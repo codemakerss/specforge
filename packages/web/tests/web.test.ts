@@ -48,6 +48,8 @@ describe('@specforge/web Agent Studio', () => {
     for (const standaloneDemo of [false, true]) {
       const html = renderAgentStudioHtml({ standaloneDemo });
       expect(html).toContain('SpecForge Agent Studio');
+      expect(html).toContain('modeBtnAgent');
+      expect(html).toContain('modeBtnDashboard');
       const match = html.match(/<script>([\s\S]*?)<\/script>/);
       expect(match?.[1]).toBeTruthy();
       expect(() => new Function(match![1]!)).not.toThrow();
@@ -122,5 +124,25 @@ describe('@specforge/web Agent Studio', () => {
     const exp = JSON.parse(expRes.body) as { handoffMarkdown: string; githubIssuesJson: string };
     expect(exp.handoffMarkdown).toContain('TASK-001');
     expect((JSON.parse(exp.githubIssuesJson) as unknown[]).length).toBeGreaterThanOrEqual(4);
+
+    // 5. Verify Dashboard Mode actions (ingest + revise) stay synced with Agent Mode
+    const ingestRes = await invokeHandler(handler, 'POST', '/api/action', {
+      type: 'ingest',
+      author: 'Jordan Lee',
+      segment: 'Staff Eng',
+      content: 'Need instant Slack /focus command fallback.',
+    });
+    expect(ingestRes.status).toBe(200);
+    const afterIngest = JSON.parse(ingestRes.body) as { state: { signals: unknown[] } };
+    expect(afterIngest.state.signals.length).toBeGreaterThanOrEqual(7);
+
+    const revRes = await invokeHandler(handler, 'POST', '/api/action', {
+      type: 'revise',
+      stage: 'prd',
+      feedback: 'Include Slack /focus slash command in M1',
+    });
+    expect(revRes.status).toBe(200);
+    const afterRev = JSON.parse(revRes.body) as { state: { prd?: { executiveSummary: string } } };
+    expect(afterRev.state.prd?.executiveSummary).toContain('Include Slack /focus slash command in M1');
   });
 });

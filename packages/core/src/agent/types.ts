@@ -47,3 +47,9 @@ export interface SpecForgeAgentOptions {
   provider?: StructuredLLMProvider;
   mockOptions?: MockProviderOptions;
 }
+
+export type DashboardAction =
+  | { type: 'ingest'; content: string; author?: string; segment?: string }
+  | { type: 'draft'; stage: StageId }
+  | { type: 'approve'; stage: StageId }
+  | { type: 'revise'; stage: StageId; feedback: string };
