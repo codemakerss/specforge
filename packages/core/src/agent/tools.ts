@@ -7,8 +7,24 @@ import {
   type StageId,
 } from '../schemas/state.js';
 import { SignalSourceTypeSchema } from '../schemas/signals.js';
+import {
+  PlaybookTypeSchema,
+  type DecisionNode,
+  type GrillSession,
+  type PlaybookType,
+  type UnslopAuditReport,
+} from '../schemas/grill.js';
 import type { ClarifyingQuestion } from '../schemas/prd.js';
 import type { StructuredLLMProvider } from '../providers/types.js';
+import {
+  applyGrillAnswers,
+  detectPlaybook,
+  getFrontierNodes,
+  getGrillProgress,
+  isDraftLocked,
+  runGrillTreeAgent,
+  runUnslopAndReadinessAudit,
+} from '../grill/index.js';
 import {
   generatePrdClarifyingQuestions,
   generateSddClarifyingQuestions,
@@ -344,9 +360,111 @@ export async function executeRecordClarifyingAnswers(
   return answers;
 }
 
-export async function executeRunPrd(ctx: ToolExecutionContext, feedback?: string) {
+export async function executeStartGrillSession(
+  ctx: ToolExecutionContext,
+  playbookOverride?: PlaybookType,
+): Promise<{ grill: GrillSession; frontier: DecisionNode[] }> {
+  if (!ctx.state.discovery || !ctx.state.requirements) {
+    throw new Error('Discovery and Requirements must exist before starting Grill-Stack Mode.');
+  }
+
+  const detected = playbookOverride
+    ? { playbook: playbookOverride, reason: `Explicitly selected ${playbookOverride} playbook.` }
+    : detectPlaybook({
+        projectName: ctx.config.projectName,
+        description: ctx.config.description,
+        signals: ctx.state.signals,
+        discovery: ctx.state.discovery,
+      });
+
+  const grill = await runGrillTreeAgent(ctx.provider, {
+    projectName: ctx.config.projectName,
+    playbookHint: detected.playbook,
+    playbookReason: detected.reason,
+    discovery: ctx.state.discovery,
+    requirements: ctx.state.requirements,
+  });
+
+  ctx.state.grill = grill;
+  ctx.setActiveView('grill');
+  await persistAll(ctx);
+
+  const frontier = getFrontierNodes(grill);
+  ctx.traces.push({
+    toolName: 'start_grill_session',
+    status: 'ok',
+    summary: `Locked PRD draft · ${grill.playbook} playbook (${grill.decisions.length} decisions, ${frontier.length} in Frontier 1)`,
+  });
+  return { grill, frontier };
+}
+
+export async function executeAnswerGrillFrontier(
+  ctx: ToolExecutionContext,
+  answers: Array<{ decisionId: string; answer: string; defer?: boolean }>,
+): Promise<{
+  grill: GrillSession;
+  nextFrontier: DecisionNode[];
+  unlocked: boolean;
+}> {
+  if (!ctx.state.grill) {
+    throw new Error('No active Grill-Stack session. Start one first.');
+  }
+
+  const updated = applyGrillAnswers(ctx.state.grill, answers);
+  ctx.state.grill = updated;
+
+  // Sync settled Grill decisions into prdAnswers so downstream PRD & SDD inherit them automatically
+  ctx.state.prdAnswers = updated.decisions
+    .filter((d) => d.status !== 'open' && d.chosenAnswer)
+    .map((d) => ({
+      questionId: d.id,
+      question: `[${d.principle}] ${d.question}`,
+      answer: d.status === 'deferred' ? `DEFERRED TO V2: ${d.chosenAnswer}` : d.chosenAnswer!,
+    }));
+
+  const nextFrontier = getFrontierNodes(updated);
+  const unlocked = !isDraftLocked(updated);
+  const progress = getGrillProgress(updated);
+
+  ctx.setActiveView('grill');
+  await persistAll(ctx);
+
+  ctx.traces.push({
+    toolName: 'answer_grill_frontier',
+    status: 'ok',
+    summary: unlocked
+      ? `Resolved ${progress.resolved + progress.deferred}/${progress.total} decisions — PRD draft UNLOCKED`
+      : `Resolved ${progress.resolved + progress.deferred}/${progress.total} decisions (${nextFrontier.length} next in frontier)`,
+  });
+
+  return { grill: updated, nextFrontier, unlocked };
+}
+
+export function executeRunUnslopAudit(ctx: ToolExecutionContext): UnslopAuditReport {
+  const report = runUnslopAndReadinessAudit(ctx.state);
+  ctx.traces.push({
+    toolName: 'run_unslop_audit',
+    status: report.readyForDev ? 'ok' : 'error',
+    summary: `Readiness ${report.score}% (${report.slopFindings.length} slop hit(s))`,
+  });
+  return report;
+}
+
+export async function executeRunPrd(
+  ctx: ToolExecutionContext,
+  feedback?: string,
+  force?: boolean,
+) {
   if (!ctx.state.discovery || !ctx.state.requirements) {
     throw new Error('Discovery and requirements must exist before drafting PRD.');
+  }
+  if (!force && isDraftLocked(ctx.state.grill)) {
+    const openIds = ctx.state.grill!.decisions
+      .filter((d) => d.status === 'open')
+      .map((d) => d.id);
+    throw new Error(
+      `PRD draft is LOCKED by Grill-Stack Mode until open decision-tree nodes are settled (${openIds.join(', ')}). Answer the active frontier first or explicitly force unlock.`,
+    );
   }
   const rev = nextRevisionFor(ctx.state, 'prd');
   ctx.state.stageStatuses.prd = 'in-progress';
@@ -628,18 +746,72 @@ export function buildAiSdkTools(ctx: ToolExecutionContext) {
 
     run_prd: tool({
       description:
-        'Draft or revise the Product Requirements Document (PRD) with Mermaid user flows, KPIs, and release milestones.',
+        'Draft or revise the Product Requirements Document (PRD) with Mermaid user flows, KPIs, and release milestones. Blocked while Grill-Stack decision nodes remain open unless force=true.',
       parameters: z.object({
         feedback: z.string().optional(),
+        force: z.boolean().optional(),
       }),
-      execute: async ({ feedback }) => {
-        const res = await executeRunPrd(ctx, feedback);
+      execute: async ({ feedback, force }) => {
+        const res = await executeRunPrd(ctx, feedback, force);
         return {
           productName: res.prd.productName,
           functionalScopeCount: res.prd.functionalScope.length,
           milestones: res.prd.releasePlan.length,
           critiqueScore: res.critique.score,
         };
+      },
+    }),
+
+    start_grill_session: tool({
+      description:
+        'Start a Grill-Stack requirements clarification session (grill-me decision tree + pstack playbooks). Locks PRD drafting until all decision branches are resolved.',
+      parameters: z.object({
+        playbook: PlaybookTypeSchema.optional(),
+      }),
+      execute: async ({ playbook }) => {
+        const { grill, frontier } = await executeStartGrillSession(ctx, playbook);
+        return {
+          playbook: grill.playbook,
+          playbookReason: grill.playbookReason,
+          totalDecisions: grill.decisions.length,
+          draftLocked: grill.draftLocked,
+          currentFrontier: frontier,
+        };
+      },
+    }),
+
+    answer_grill_frontier: tool({
+      description:
+        'Record PM decisions for the current Grill-Stack decision-tree frontier and unlock the next branch (or unlock PRD drafting once all nodes are settled).',
+      parameters: z.object({
+        answers: z
+          .array(
+            z.object({
+              decisionId: z.string().regex(/^DEC-\d{3,}$/),
+              answer: z.string().min(2),
+              defer: z.boolean().optional(),
+            }),
+          )
+          .min(1),
+      }),
+      execute: async ({ answers }) => {
+        const res = await executeAnswerGrillFrontier(ctx, answers);
+        return {
+          unlocked: res.unlocked,
+          progress: getGrillProgress(res.grill),
+          nextFrontier: res.nextFrontier,
+        };
+      },
+    }),
+
+    run_unslop_audit: tool({
+      description:
+        'Run the deterministic pstack /unslop + Ready-for-Dev linter checking for banned vague terms, design-space exploration, non-goals, and empirical verification contracts.',
+      parameters: z.object({}),
+      execute: async () => {
+        const report = executeRunUnslopAudit(ctx);
+        ctx.setActiveView('grill');
+        return report;
       },
     }),
 

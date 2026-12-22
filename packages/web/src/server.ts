@@ -113,6 +113,7 @@ export function createWebRequestHandler(agent: SpecForgeAgent) {
           state: agent.getState(),
           messages: agent.getMessages(),
           traceability: agent.getTraceability(),
+          unslop: agent.getUnslopAudit(),
           activeView: agent.getActiveView(),
           artifacts: agent.getArtifacts(),
         });
@@ -158,6 +159,25 @@ export function createWebRequestHandler(agent: SpecForgeAgent) {
             return;
           }
           action = { type: 'revise', stage, feedback };
+        } else if (type === 'start_grill') {
+          action = { type: 'start_grill' };
+        } else if (type === 'answer_grill') {
+          const rawAnswers = Array.isArray(body.answers) ? body.answers : [];
+          const answers = rawAnswers
+            .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+            .map((item) => ({
+              decisionId: String(item.decisionId ?? ''),
+              answer: String(item.answer ?? ''),
+              defer: Boolean(item.defer),
+            }))
+            .filter((a) => a.decisionId && a.answer);
+          if (answers.length === 0) {
+            sendJson(res, 400, { error: 'Field "answers" must contain at least one decision answer.' });
+            return;
+          }
+          action = { type: 'answer_grill', answers };
+        } else if (type === 'unslop') {
+          action = { type: 'unslop' };
         } else {
           sendJson(res, 400, { error: `Unsupported action type: "${type}"` });
           return;

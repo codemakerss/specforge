@@ -31,7 +31,7 @@ program
   .description(
     'Agentic PM-to-Engineering studio & CLI: Single Q&A Agent -> Insights -> Requirements -> PRD -> SDD -> Coding-Agent Tasks',
   )
-  .version('0.2.0');
+  .version('0.3.0');
 
 program
   .command('ui')

@@ -956,6 +956,12 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
         },
         matrix: [],
       },
+      unslop: {
+        readyForDev: false,
+        score: 0,
+        slopFindings: [],
+        readinessChecks: [],
+      },
       activeView: 'signals',
     };
 
@@ -969,6 +975,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       { id: 'signals', label: 'Signals' },
       { id: 'discovery', label: 'Insights' },
       { id: 'requirements', label: 'Requirements' },
+      { id: 'grill', label: 'Grill-Stack' },
       { id: 'prd', label: 'PRD' },
       { id: 'sdd', label: 'SDD' },
       { id: 'tasks', label: 'Tasks' },
@@ -1080,6 +1087,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           if (!res.ok) throw new Error(data.error || 'Chat request failed');
           session.state = data.state;
           session.traceability = data.traceability;
+          if (data.unslop) session.unslop = data.unslop;
           session.activeView = data.activeView;
           session.messages.push(data.message);
         }
@@ -1131,6 +1139,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           const data = await res.json();
           session.state = data.state;
           session.traceability = data.traceability;
+          if (data.unslop) session.unslop = data.unslop;
           session.activeView = data.activeView;
           session.messages = [data.message];
         }
@@ -1183,6 +1192,27 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
                 '</div>'
               : '';
 
+          const grillHtml =
+            m.activeGrillFrontier && m.activeGrillFrontier.length
+              ? '<div class="qa-card" style="border-color:#0B57D0;">' +
+                '<div class="qa-card-title">🔒 Grill-Stack Frontier (PRD Draft Locked)</div>' +
+                m.activeGrillFrontier
+                  .map(
+                    (n) =>
+                      '<div class="qa-item">' +
+                      '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">' +
+                      '<span class="mono-tag">' + esc(n.id) + '</span>' +
+                      '<span style="font-size:11px;color:var(--sf-primary);font-weight:500;">' + esc(n.principle) + '</span>' +
+                      '</div>' +
+                      '<div style="font-weight:500;">' + esc(n.question) + '</div>' +
+                      '<div style="color:var(--sf-success);font-size:11.5px;margin-top:4px;"><strong>Recommended:</strong> ' + esc(n.recommendedOption) + '</div>' +
+                      '<div style="color:var(--sf-text-muted);font-size:11.5px;margin-top:2px;"><strong>Alternative:</strong> ' + esc(n.alternativeOption) + '</div>' +
+                      '</div>',
+                  )
+                  .join('') +
+                '</div>'
+              : '';
+
           return (
             '<div class="msg msg-' +
             m.role +
@@ -1192,6 +1222,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
             formatMarkdownLite(m.content) +
             '</div>' +
             qaHtml +
+            grillHtml +
             '</div>'
           );
         })
@@ -1232,6 +1263,9 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
         let dotClass = '';
         if (t.id === 'signals') {
           dotClass = session.state.signals.length > 0 ? 'approved' : '';
+        } else if (t.id === 'grill') {
+          const g = session.state.grill;
+          dotClass = g ? (g.draftLocked ? 'draft' : 'approved') : '';
         } else if (t.id === 'traceability') {
           dotClass = session.traceability.matrix.length > 0 && session.traceability.passed ? 'approved' : '';
         } else {
@@ -1458,6 +1492,122 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           '<div class="m3-card"><strong style="font-size:12.5px;">Explicit Non-Goals</strong><ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--sf-text-muted);">' +
           s.requirements.explicitNonGoals.map((ng) => '<li>' + esc(ng) + '</li>').join('') +
           '</ul></div>';
+        return;
+      }
+
+      if (view === 'grill') {
+        const g = s.grill;
+        const audit = session.unslop;
+        if (!g) {
+          body.innerHTML = renderEmpty(
+            'Grill-Stack Requirements Clarification (grill-me + pstack)',
+            'Once Requirements are drafted, start Grill-Stack Mode to walk a dependency-ordered Decision Tree (Premise → Scope → Edge Cases → Empirical Verification) and run /unslop before unlocking the PRD.',
+            s.requirements ? 'Start Grill-Stack Session' : 'Load FocusFlow Demo First',
+            s.requirements
+              ? 'Approve Requirements and start Grill-Stack clarification before PRD'
+              : 'Load the FocusFlow demo signals and run customer discovery',
+          );
+          return;
+        }
+
+        const settled = new Set(g.decisions.filter((d) => d.status !== 'open').map((d) => d.id));
+        const frontierIds = new Set(
+          g.decisions
+            .filter((d) => d.status === 'open' && d.dependsOn.every((dep) => settled.has(dep)))
+            .slice(0, 2)
+            .map((d) => d.id),
+        );
+        const doneCount = g.decisions.filter((d) => d.status !== 'open').length;
+
+        body.innerHTML =
+          '<div class="section-head">' +
+          '<div>' +
+          '<h2>Grill-Stack Decision Tree &amp; /unslop Gate</h2>' +
+          '<p>Playbook: <strong>' + esc(g.playbook) + '</strong> — ' + esc(g.playbookReason) + '</p>' +
+          '</div>' +
+          '<span class="status-pill ' + (g.draftLocked ? 'pill-warning' : 'pill-success') + '">' +
+          (g.draftLocked ? '🔒 PRD Locked · ' + doneCount + '/' + g.decisions.length : '🔓 Unlocked · ' + doneCount + '/' + g.decisions.length) +
+          '</span>' +
+          '</div>' +
+          '<div class="m3-card" style="gap:6px;">' +
+          '<div style="display:flex;justify-content:space-between;font-size:12px;">' +
+          '<strong>Decision-Tree Clarification Progress</strong>' +
+          '<span style="font-family:var(--sf-font-mono);color:var(--sf-primary);">' + Math.round((doneCount / Math.max(1, g.decisions.length)) * 100) + '% settled</span>' +
+          '</div>' +
+          '<div class="cov-track"><div class="cov-fill" style="width:' + Math.round((doneCount / Math.max(1, g.decisions.length)) * 100) + '%;background:' + (g.draftLocked ? 'var(--sf-primary)' : 'var(--sf-success)') + ';"></div></div>' +
+          '</div>' +
+          g.decisions
+            .map((d) => {
+              const isFrontier = frontierIds.has(d.id);
+              const pillCls =
+                d.status === 'resolved'
+                  ? 'pill-success'
+                  : d.status === 'deferred'
+                    ? 'pill-neutral'
+                    : isFrontier
+                      ? 'pill-primary'
+                      : 'pill-warning';
+              const pillLabel =
+                d.status === 'resolved'
+                  ? '✓ Resolved'
+                  : d.status === 'deferred'
+                    ? 'Deferred to v2'
+                    : isFrontier
+                      ? '▶ Active Frontier'
+                      : '⏳ Blocked on ' + d.dependsOn.join(', ');
+
+              const actionsHtml = isFrontier
+                ? '<div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:4px;">' +
+                  '<button class="btn btn-primary" onclick="answerGrillNode(\\'' + esc(d.id) + '\\', \\'recommended\\')">✓ Accept Recommended</button>' +
+                  '<button class="btn btn-outlined" onclick="answerGrillNode(\\'' + esc(d.id) + '\\', \\'alternative\\')">Use Alternative</button>' +
+                  '<button class="btn btn-outlined" onclick="answerGrillNode(\\'' + esc(d.id) + '\\', \\'defer\\')">Defer to v2</button>' +
+                  '</div>'
+                : '';
+
+              return (
+                '<div class="m3-card-elevated" style="display:flex;flex-direction:column;gap:8px;' +
+                (isFrontier ? 'border-color:var(--sf-primary);box-shadow:var(--sf-shadow-2);' : '') +
+                '">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                '<span class="mono-tag">' + esc(d.id) + '</span>' +
+                '<span class="status-pill pill-neutral" style="font-size:11px;">' + esc(d.branch) + '</span>' +
+                '<span style="font-size:12px;color:var(--sf-primary);font-weight:500;">' + esc(d.principle) + '</span>' +
+                '</div>' +
+                '<span class="status-pill ' + pillCls + '">' + esc(pillLabel) + '</span>' +
+                '</div>' +
+                '<strong style="font-size:13.5px;">' + esc(d.question) + '</strong>' +
+                '<div style="font-size:12px;color:var(--sf-text-muted);"><em>Why it matters:</em> ' + esc(d.rationale) + '</div>' +
+                '<div class="grid-2" style="font-size:12px;">' +
+                '<div class="m3-card" style="padding:10px;gap:4px;"><strong style="color:var(--sf-success);">Recommended Default</strong><div style="color:var(--sf-text-muted);">' + esc(d.recommendedOption) + '</div></div>' +
+                '<div class="m3-card" style="padding:10px;gap:4px;"><strong style="color:var(--sf-text-muted);">Alternative</strong><div style="color:var(--sf-text-muted);">' + esc(d.alternativeOption) + '</div></div>' +
+                '</div>' +
+                (d.chosenAnswer
+                  ? '<div style="font-size:12.5px;background:var(--sf-success-bg);color:var(--sf-success);padding:8px 10px;border-radius:10px;"><strong>PM Decision:</strong> ' + esc(d.chosenAnswer) + '</div>'
+                  : actionsHtml) +
+                '</div>'
+              );
+            })
+            .join('') +
+          (audit && audit.readinessChecks && audit.readinessChecks.length
+            ? '<div class="m3-card">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+              '<strong style="font-size:13px;">Ready-for-Dev &amp; /unslop Audit (pstack)</strong>' +
+              '<div style="display:flex;align-items:center;gap:8px;">' +
+              '<span class="status-pill ' + (audit.readyForDev ? 'pill-success' : 'pill-warning') + '">' + esc(audit.score) + '% · ' + (audit.readyForDev ? 'READY' : 'IN PROGRESS') + '</span>' +
+              '<button class="btn btn-outlined" onclick="performDashboardAction({ type: \\'unslop\\' })">Re-run Audit</button>' +
+              '</div></div>' +
+              audit.readinessChecks
+                .map(
+                  (c) =>
+                    '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;font-size:12.5px;padding:6px 0;border-bottom:1px solid var(--sf-border);">' +
+                    '<div><strong>' + (c.passed ? '✓ ' : '✗ ') + esc(c.label) + '</strong> <span style="color:var(--sf-text-subtle);font-size:11.5px;">(' + esc(c.principle) + ')</span><div style="color:var(--sf-text-muted);font-size:12px;">' + esc(c.detail) + '</div></div>' +
+                    '<span class="status-pill ' + (c.passed ? 'pill-success' : 'pill-warning') + '" style="font-size:11px;">' + (c.passed ? 'PASS' : 'OPEN') + '</span>' +
+                    '</div>',
+                )
+                .join('') +
+              '</div>'
+            : '');
         return;
       }
 
@@ -1787,6 +1937,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           if (!res.ok) throw new Error(data.error || 'Action failed');
           session.state = data.state;
           session.traceability = data.traceability;
+          if (data.unslop) session.unslop = data.unslop;
           session.activeView = data.activeView;
           session.messages.push(data.message);
         }
@@ -1830,6 +1981,23 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       performDashboardAction({ type: 'revise', stage, feedback });
     }
 
+    function answerGrillNode(decisionId, mode) {
+      const g = session.state.grill;
+      if (!g) return;
+      const node = g.decisions.find((d) => d.id === decisionId);
+      if (!node) return;
+      const answer =
+        mode === 'alternative'
+          ? node.alternativeOption
+          : mode === 'defer'
+            ? 'Deferred to v2: ' + node.alternativeOption
+            : node.recommendedOption;
+      performDashboardAction({
+        type: 'answer_grill',
+        answers: [{ decisionId, answer, defer: mode === 'defer' }],
+      });
+    }
+
     function renderDashboardChrome() {
       const s = session.state;
       const st = s.stageStatuses;
@@ -1839,10 +2007,18 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
 
       const stepper = document.getElementById('dashStepper');
       if (stepper) {
+        const g = s.grill;
+        const grillBadge = g
+          ? g.draftLocked
+            ? '🔒 ' + g.decisions.filter((d) => d.status !== 'open').length + '/' + g.decisions.length
+            : '✓ ' + g.decisions.length + '/' + g.decisions.length
+          : '—';
+        const grillCls = g ? (g.draftLocked ? 'pill-warning' : 'pill-success') : 'pill-neutral';
         const items = [
           { id: 'signals', label: '0. Signals', badge: String(s.signals.length), cls: 'pill-neutral' },
           { id: 'discovery', label: '1. Insights', badge: st.discovery === 'approved' ? '✓' : st.discovery === 'in-progress' ? 'Gate' : '—', cls: st.discovery === 'approved' ? 'pill-success' : st.discovery === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
           { id: 'requirements', label: '2. Requirements', badge: st.requirements === 'approved' ? '✓' : st.requirements === 'in-progress' ? 'Gate' : '—', cls: st.requirements === 'approved' ? 'pill-success' : st.requirements === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
+          { id: 'grill', label: '2b. Grill-Stack', badge: grillBadge, cls: grillCls },
           { id: 'prd', label: '3. PRD', badge: st.prd === 'approved' ? '✓' : st.prd === 'in-progress' ? 'Gate' : '—', cls: st.prd === 'approved' ? 'pill-success' : st.prd === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
           { id: 'sdd', label: '4. SDD', badge: st.sdd === 'approved' ? '✓' : st.sdd === 'in-progress' ? 'Gate' : '—', cls: st.sdd === 'approved' ? 'pill-success' : st.sdd === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
           { id: 'tasks', label: '5. Tasks', badge: st.tasks === 'approved' ? '✓' : st.tasks === 'in-progress' ? 'Gate' : '—', cls: st.tasks === 'approved' ? 'pill-success' : st.tasks === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
@@ -1897,6 +2073,30 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       if (!hitl || !critic) return;
 
       const view = session.activeView;
+      if (view === 'grill') {
+        const g = s.grill;
+        hitl.innerHTML =
+          '<div class="side-title"><span>Grill-Stack Controls</span><span class="status-pill ' +
+          (g ? (g.draftLocked ? 'pill-warning' : 'pill-success') : 'pill-neutral') +
+          '" style="padding:2px 8px;font-size:11px;">' +
+          (g ? (g.draftLocked ? '🔒 Locked' : '🔓 Unlocked') : 'Not Started') +
+          '</span></div>' +
+          '<p style="margin:0;font-size:12.5px;color:var(--sf-text-muted);">Combines <strong>grill-me</strong> frontier decision trees with <strong>pstack</strong> principles and <code>/unslop</code>. Resolve active frontier nodes in the center canvas to unlock PRD drafting.</p>' +
+          (!g
+            ? '<button class="btn btn-primary" onclick="performDashboardAction({ type: \\'start_grill\\' })">▶ Start Grill-Stack Session</button>'
+            : '<button class="btn btn-outlined" onclick="performDashboardAction({ type: \\'unslop\\' })">Run /unslop Audit</button>');
+
+        const audit = session.unslop;
+        critic.innerHTML =
+          '<div class="side-title"><span>Ready-for-Dev Score</span><span class="status-pill ' +
+          (audit && audit.readyForDev ? 'pill-success' : 'pill-warning') +
+          '" style="padding:2px 8px;font-size:11px;">' +
+          esc(audit ? audit.score : 0) +
+          '%</span></div>' +
+          '<p style="margin:0;font-size:12px;color:var(--sf-text-muted);">Enforces 0 open decision branches, 0 vague slop terms, &ge; 2 options per must-have requirement, explicit non-goals, and testable acceptance contracts.</p>';
+        return;
+      }
+
       if (view === 'signals' || view === 'traceability') {
         hitl.innerHTML =
           '<div class="side-title"><span>Workspace Actions</span></div>' +
@@ -2020,6 +2220,136 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       return { handoffMarkdown: md, githubIssuesJson: issues };
     }
 
+    function computeStandaloneUnslop() {
+      const s = session.state;
+      const g = s.grill;
+      const openCount = g ? g.decisions.filter((d) => d.status === 'open').length : 5;
+      const reqs = (s.requirements && s.requirements.requirements) || [];
+      const nonGoals = (s.requirements && s.requirements.explicitNonGoals) || [];
+      const checks = [
+        {
+          id: 'grill-resolved',
+          label: 'Decision-Tree Grilling Closed',
+          principle: 'grill-me · Zero Premature Drafting',
+          passed: Boolean(g) && openCount === 0,
+          detail: !g ? 'Grill-Stack session not started yet.' : openCount === 0 ? 'All ' + g.decisions.length + ' decision branches settled.' : openCount + ' open decision node(s) remaining.',
+        },
+        {
+          id: 'unslop-clean',
+          label: 'Zero Vague / Slop Language in Specs',
+          principle: 'pstack · /unslop',
+          passed: true,
+          detail: 'All scanned requirements use concrete, measurable phrasing.',
+        },
+        {
+          id: 'exhaust-design-space',
+          label: 'Must-Have Requirements Compare >= 2 Options',
+          principle: 'pstack · Exhaust the Design Space',
+          passed: reqs.length > 0,
+          detail: reqs.length ? 'All must-have requirements evaluated >= 2 concrete solution approaches.' : 'Draft requirements first.',
+        },
+        {
+          id: 'subtract-scope',
+          label: 'Explicit Non-Goals Scope Fence (>= 2)',
+          principle: 'pstack · Subtract Before Adding',
+          passed: nonGoals.length >= 2,
+          detail: nonGoals.length + ' explicit non-goals locked to prevent scope creep.',
+        },
+        {
+          id: 'prove-it-works',
+          label: 'Empirical Verification Contracts Defined',
+          principle: 'pstack · Prove It Works',
+          passed: reqs.length > 0,
+          detail: reqs.length ? '100% of requirements have testable Given/When/Then criteria.' : 'Draft requirements first.',
+        },
+      ];
+      const passedCount = checks.filter((c) => c.passed).length;
+      session.unslop = {
+        readyForDev: checks.every((c) => c.passed),
+        score: Math.round((passedCount / checks.length) * 100),
+        slopFindings: [],
+        readinessChecks: checks,
+      };
+    }
+
+    function createStandaloneGrillSession() {
+      return {
+        playbook: 'b2b-saas',
+        playbookReason: 'Detected team/SaaS workflow signals (Slack + Google Calendar + Manager Dashboard); routing to B2B SaaS Grill-Stack playbook.',
+        draftLocked: true,
+        decisions: [
+          {
+            id: 'DEC-001', branch: 'premise', principle: 'Attack the Premise & Subtract Scope',
+            question: 'Can MVP skip building a custom desktop app and operate 100% through Google Calendar + Slack integrations plus a web dashboard?',
+            rationale: 'A cross-platform desktop client doubles engineering effort and duplicates existing calendar/Slack habits.',
+            recommendedOption: 'Yes — zero desktop app in v1; sync purely via Calendar webhooks, Slack Events/Bot, and web dashboard.',
+            alternativeOption: 'Build a macOS/Windows menu-bar app for manual focus timers in v1.',
+            dependsOn: [], status: 'open', linkedReqIds: ['REQ-001'],
+          },
+          {
+            id: 'DEC-002', branch: 'scope', principle: 'Decision-Tree Frontier · Scope Cutoff',
+            question: 'Should FocusFlow auto-book weekly focus blocks on calendars immediately, or start by shielding user-tagged blocks with opt-in auto-scheduling?',
+            rationale: 'Modifying calendars without explicit consent causes immediate pilot churn.',
+            recommendedOption: 'Opt-in first: shield tagged FocusFlow blocks and offer 1-click weekly auto-scheduling during onboarding.',
+            alternativeOption: 'Auto-book 2-hour morning blocks on every connected calendar immediately.',
+            dependsOn: [], status: 'open', linkedReqIds: ['REQ-001'],
+          },
+          {
+            id: 'DEC-003', branch: 'edge-cases', principle: 'grill-me · Conflict Precedence',
+            question: 'When a newly accepted Google Calendar meeting overlaps an active FocusFlow block, which event wins?',
+            rationale: 'Unresolved overlap rules cause missed meetings or silent shield failures.',
+            recommendedOption: 'Accepted meetings always win — pause Slack DND for the overlap window and resume afterward if >= 30m remains.',
+            alternativeOption: 'Keep focus block locked and auto-decline conflicting meeting invites.',
+            dependsOn: ['DEC-001', 'DEC-002'], status: 'open', linkedReqIds: ['REQ-001'],
+          },
+          {
+            id: 'DEC-004', branch: 'edge-cases', principle: 'grill-me · Manual Override & Abuse Bounds',
+            question: 'If an engineer manually clears Slack DND mid-block, should FocusFlow re-assert DND—and how do we bound Break-Glass abuse?',
+            rationale: 'Fighting user intent breaks trust; unrestricted Break-Glass turns every ping into "urgent".',
+            recommendedOption: 'Respect manual Slack status changes (end session cleanly) and cap Break-Glass at 3 overrides/sender/day.',
+            alternativeOption: 'Re-enforce DND every 5 minutes and allow unlimited Break-Glass overrides.',
+            dependsOn: ['DEC-001', 'DEC-002'], status: 'open', linkedReqIds: ['REQ-001', 'REQ-002'],
+          },
+          {
+            id: 'DEC-005', branch: 'verification', principle: 'pstack · Prove It Works (Empirical SLA)',
+            question: 'What exact empirical latency, retention, and privacy checks must pass in CI/staging before v1 ships?',
+            rationale: 'Replaces vague "fast and private" claims with automated, falsifiable checks.',
+            recommendedOption: 'Calendar-to-Slack sync < 15s p95; AES-256-GCM round-trip test; 24h TTL digest purge check; k<5 privacyLocked=true API test.',
+            alternativeOption: 'Manual QA sign-off without automated SLA or k-anonymity assertions.',
+            dependsOn: ['DEC-003', 'DEC-004'], status: 'open', linkedReqIds: ['REQ-003', 'REQ-004'],
+          },
+        ],
+      };
+    }
+
+    function getStandaloneGrillFrontier(g) {
+      if (!g) return [];
+      const settled = new Set(g.decisions.filter((d) => d.status !== 'open').map((d) => d.id));
+      return g.decisions.filter((d) => d.status === 'open' && d.dependsOn.every((dep) => settled.has(dep))).slice(0, 2);
+    }
+
+    function draftStandalonePrd() {
+      const s = session.state;
+      s.stageStatuses.prd = 'in-progress';
+      s.prdAnswers = (s.grill ? s.grill.decisions : [])
+        .filter((d) => d.chosenAnswer)
+        .map((d) => ({ questionId: d.id, question: d.question, answer: d.chosenAnswer }));
+      s.prd = {
+        productName: 'FocusFlow',
+        tagline: 'Automated deep-work protection with safe urgent break-glass for remote engineering teams.',
+        executiveSummary: 'FocusFlow syncs Google Calendar focus blocks directly to Slack presence with an explicit Urgent Break-Glass safety valve and k>=5 privacy-first team analytics.',
+        successMetrics: [
+          { name: 'Protected Deep-Work Hours / Eng / Week', type: 'north-star', target: '>= 12 hrs/wk' },
+          { name: 'False-Positive Break-Glass Rate', type: 'guardrail', target: '< 10%' },
+          { name: 'Calendar-to-Slack Sync Latency (p95)', type: 'guardrail', target: '< 15 sec' },
+        ],
+        functionalScope: [{ requirementId: 'REQ-001' }, { requirementId: 'REQ-002' }, { requirementId: 'REQ-003' }],
+        nonFunctionalRequirements: [{ requirementId: 'REQ-004' }],
+      };
+      s.critiques.prd = { overallScore: 9, findings: [{ persona: 'ux-advocate', severity: 'warning', issue: 'Format return times in Slack replies using dynamic local timezone tokens.' }] };
+      session.activeView = 'prd';
+    }
+
     function recomputeStandaloneTraceability() {
       const s = session.state;
       const reqs = (s.requirements && s.requirements.requirements) || [];
@@ -2074,6 +2404,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       };
       session.activeView = 'signals';
       recomputeStandaloneTraceability();
+      computeStandaloneUnslop();
       session.messages = [
         {
           id: 'welcome',
@@ -2095,8 +2426,39 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       const tools = [];
       let reply = '';
       let suggested = [];
+      let activeFrontier = undefined;
 
-      if (standalonePendingQA) {
+      if (s.grill && s.grill.draftLocked && !standalonePendingQA) {
+        const frontier = getStandaloneGrillFrontier(s.grill);
+        const useAlt = lower.includes('alternative');
+        const defer = lower.includes('defer');
+        const useDef = lower.includes('default') || lower.includes('accept') || lower.includes('recommended') || lower.includes('proceed');
+        frontier.forEach((n, idx) => {
+          n.status = defer ? 'deferred' : 'resolved';
+          n.chosenAnswer = useDef ? n.recommendedOption : useAlt ? n.alternativeOption : idx === 0 ? text : n.recommendedOption;
+        });
+        s.grill.draftLocked = s.grill.decisions.some((d) => d.status === 'open');
+        const done = s.grill.decisions.filter((d) => d.status !== 'open').length;
+        tools.push({ toolName: 'answer_grill_frontier', status: 'ok', summary: 'Settled ' + done + '/' + s.grill.decisions.length + ' decisions' });
+        computeStandaloneUnslop();
+
+        if (!s.grill.draftLocked) {
+          draftStandalonePrd();
+          tools.push({ toolName: 'run_unslop_audit', status: 'ok', summary: 'Readiness 100% (0 slop hits)' });
+          tools.push({ toolName: 'run_prd', status: 'ok', summary: 'PRD unlocked & drafted' });
+          reply = '🔓 **All ' + s.grill.decisions.length + ' Grill-Stack decisions settled!** Ready-for-Dev & \`/unslop\` Audit passed **100%**, and I drafted the **FocusFlow PRD** grounded in your Decision Ledger. Ready to **approve PRD** and move to SDD Q&amp;A?';
+          suggested = [{ label: 'Approve PRD → SDD Q&A', prompt: 'Approve PRD and ask technical questions before designing the SDD' }];
+        } else {
+          activeFrontier = getStandaloneGrillFrontier(s.grill);
+          session.activeView = 'grill';
+          const ids = activeFrontier.map((n) => n.id).join(' & ');
+          reply = 'Settled **' + frontier.map((n) => n.id).join(', ') + '** (' + done + '/' + s.grill.decisions.length + ' · PRD still locked). Next Grill-Stack frontier ready below:';
+          suggested = [
+            { label: 'Accept recommended defaults (' + ids + ')', prompt: 'Accept recommended defaults for ' + ids },
+            { label: 'Use alternative (' + ids + ')', prompt: 'Choose the alternative option for ' + ids },
+          ];
+        }
+      } else if (standalonePendingQA) {
         const stg = standalonePendingQA.stage;
         const answers = standalonePendingQA.questions.map((q, idx) => ({
           questionId: q.id,
@@ -2211,17 +2573,18 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
         suggested = [{ label: 'Approve Requirements → PRD Q&A', prompt: 'Approve Requirements and ask me clarifying questions for the PRD' }];
       } else if (s.stageStatuses.requirements !== 'approved') {
         s.stageStatuses.requirements = 'approved';
-        standalonePendingQA = {
-          stage: 'prd',
-          questions: [
-            { id: 'Q-01', question: 'Auto-create focus blocks on calendars by default, or opt-in mode first?', defaultAssumption: 'Protect tagged FocusFlow blocks + 1-click weekly auto-schedule in onboarding.' },
-            { id: 'Q-02', question: 'What is the free vs. paid MVP boundary?', defaultAssumption: 'Free for individuals; Team Health Dashboard gated at 5+ seats.' },
-          ],
-        };
+        s.grill = createStandaloneGrillSession();
+        activeFrontier = getStandaloneGrillFrontier(s.grill);
+        session.activeView = 'grill';
+        computeStandaloneUnslop();
         tools.push({ toolName: 'approve_stage', status: 'ok', summary: 'Approved REQUIREMENTS' });
-        tools.push({ toolName: 'get_clarifying_questions', status: 'ok', summary: '2 PRD scope questions ready' });
-        reply = 'Approved **Requirements**! Before I draft the **PRD**, please clarify the two scope questions below (or click **Use recommended defaults**).';
-        suggested = [{ label: 'Use recommended defaults & draft PRD', prompt: 'Use the recommended defaults and draft the PRD' }];
+        tools.push({ toolName: 'start_grill_session', status: 'ok', summary: 'Locked PRD · b2b-saas playbook (5 decisions)' });
+        const ids = activeFrontier.map((n) => n.id).join(' & ');
+        reply = 'Approved **Requirements**! Activating **Grill-Stack Mode** (\`grill-me\` + \`pstack\` · **PRD draft locked** until all 5 decision branches settle). Answer Frontier 1 below or accept recommended defaults:';
+        suggested = [
+          { label: 'Accept recommended defaults (' + ids + ')', prompt: 'Accept recommended defaults for ' + ids },
+          { label: 'Use alternative (' + ids + ')', prompt: 'Choose the alternative option for ' + ids },
+        ];
       } else if (s.stageStatuses.prd !== 'approved') {
         s.stageStatuses.prd = 'approved';
         standalonePendingQA = {
@@ -2263,6 +2626,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       }
 
       recomputeStandaloneTraceability();
+      computeStandaloneUnslop();
       session.messages.push({
         id: 'a-' + Date.now(),
         role: 'assistant',
@@ -2270,12 +2634,71 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
         timestamp: new Date().toISOString(),
         toolCalls: tools,
         pendingQuestions: standalonePendingQA || undefined,
+        activeGrillFrontier: activeFrontier,
         suggestedReplies: suggested,
       });
     }
 
     function runStandaloneAction(action) {
       const s = session.state;
+      if (action.type === 'start_grill') {
+        s.grill = createStandaloneGrillSession();
+        session.activeView = 'grill';
+        computeStandaloneUnslop();
+        session.messages.push({
+          id: 'a-' + Date.now(),
+          role: 'assistant',
+          content: 'Started **Grill-Stack Mode** (**PRD draft locked** until all 5 decision nodes resolve).',
+          timestamp: new Date().toISOString(),
+          toolCalls: [{ toolName: 'start_grill_session', status: 'ok', summary: 'b2b-saas playbook (5 decisions)' }],
+          activeGrillFrontier: getStandaloneGrillFrontier(s.grill),
+        });
+        return;
+      }
+      if (action.type === 'answer_grill' && s.grill) {
+        for (const ans of action.answers) {
+          const node = s.grill.decisions.find((d) => d.id === ans.decisionId);
+          if (node) {
+            node.status = ans.defer ? 'deferred' : 'resolved';
+            node.chosenAnswer = ans.answer;
+          }
+        }
+        s.grill.draftLocked = s.grill.decisions.some((d) => d.status === 'open');
+        computeStandaloneUnslop();
+        if (!s.grill.draftLocked) {
+          draftStandalonePrd();
+          recomputeStandaloneTraceability();
+          session.messages.push({
+            id: 'a-' + Date.now(),
+            role: 'assistant',
+            content: '🔓 All Grill-Stack decisions settled! Ready-for-Dev audit passed **100%** and the **FocusFlow PRD** is drafted.',
+            timestamp: new Date().toISOString(),
+            toolCalls: [{ toolName: 'run_unslop_audit', status: 'ok', summary: '100% READY' }, { toolName: 'run_prd', status: 'ok', summary: 'PRD drafted' }],
+          });
+        } else {
+          session.messages.push({
+            id: 'a-' + Date.now(),
+            role: 'assistant',
+            content: 'Saved decision **' + action.answers.map((a) => a.decisionId).join(', ') + '**.',
+            timestamp: new Date().toISOString(),
+            toolCalls: [{ toolName: 'answer_grill_frontier', status: 'ok', summary: 'Updated Decision Tree' }],
+            activeGrillFrontier: getStandaloneGrillFrontier(s.grill),
+          });
+        }
+        return;
+      }
+      if (action.type === 'unslop') {
+        computeStandaloneUnslop();
+        session.activeView = 'grill';
+        session.messages.push({
+          id: 'a-' + Date.now(),
+          role: 'assistant',
+          content: 'Ready-for-Dev & \`/unslop\` Audit: **' + session.unslop.score + '%**.',
+          timestamp: new Date().toISOString(),
+          toolCalls: [{ toolName: 'run_unslop_audit', status: 'ok', summary: session.unslop.score + '%' }],
+        });
+        return;
+      }
       if (action.type === 'ingest') {
         const id = 'SIG-' + String(s.signals.length + 1).padStart(3, '0');
         s.signals.unshift({
@@ -2346,6 +2769,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           state: data.state,
           messages: data.messages,
           traceability: data.traceability,
+          unslop: data.unslop || session.unslop,
           activeView: data.activeView,
         };
         const sel = document.getElementById('providerSelect');

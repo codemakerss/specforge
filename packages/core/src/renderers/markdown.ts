@@ -4,7 +4,9 @@ import type { ProductRequirementsDoc } from '../schemas/prd.js';
 import type { SoftwareDesignDoc } from '../schemas/sdd.js';
 import type { TaskBreakdownOutput } from '../schemas/tasks.js';
 import type { CritiqueReport } from '../schemas/critique.js';
+import type { GrillSession, UnslopAuditReport } from '../schemas/grill.js';
 import type { TraceabilityReport } from '../traceability/verifier.js';
+import { GRILL_BRANCH_LABELS, PLAYBOOKS } from '../grill/playbooks.js';
 
 export function renderInsightsMarkdown(projectName: string, discovery: DiscoveryOutput): string {
   const lines: string[] = [
@@ -396,6 +398,68 @@ export function renderTraceabilityMarkdown(
       '',
       '## Warnings',
       ...report.warnings.map((w) => `- **\`${w.code}\`** (${w.stage} / ${w.sourceId}): ${w.message}`),
+    );
+  }
+
+  return lines.join('\n') + '\n';
+}
+
+export function renderDecisionsMarkdown(
+  projectName: string,
+  grill: GrillSession,
+  audit: UnslopAuditReport,
+): string {
+  const playbookDef = PLAYBOOKS[grill.playbook];
+  const lines: string[] = [
+    `# Grill-Stack Decision Ledger & Readiness Report — ${projectName}`,
+    '',
+    `- **Playbook:** ${playbookDef.label} (\`${grill.playbook}\`)`,
+    `- **Routing Rationale:** ${grill.playbookReason}`,
+    `- **PRD/SDD Draft Lock:** ${grill.draftLocked ? 'LOCKED (open decisions remain)' : 'UNLOCKED (all branches settled)'}`,
+    `- **Ready-for-Dev Score:** **${audit.score}%** (${audit.readyForDev ? 'READY' : 'NEEDS ATTENTION'})`,
+    '',
+    '## Decision Tree Ledger',
+    '',
+    '| ID | Branch | Principle | Status | Linked Reqs | Decision |',
+    '| :--- | :--- | :--- | :---: | :--- | :--- |',
+    ...grill.decisions.map(
+      (d) =>
+        `| \`${d.id}\` | ${d.branch} | ${d.principle} | \`${d.status}\` | ${d.linkedReqIds.join(', ') || '—'} | ${d.chosenAnswer ?? '*(open)*'} |`,
+    ),
+    '',
+    '## Decision Details',
+  ];
+
+  for (const d of grill.decisions) {
+    lines.push(
+      '',
+      `### ${d.id} — ${GRILL_BRANCH_LABELS[d.branch]}`,
+      `- **Principle:** ${d.principle} | **Status:** \`${d.status}\` | **Depends On:** ${d.dependsOn.join(', ') || 'Root'}`,
+      `- **Question:** ${d.question}`,
+      `- **Recommended:** ${d.recommendedOption}`,
+      `- **Alternative:** ${d.alternativeOption}`,
+      `- **PM Decision:** ${d.chosenAnswer ?? '*(awaiting human decision)*'}`,
+    );
+  }
+
+  lines.push(
+    '',
+    '## Ready-for-Dev & `/unslop` Audit',
+    '',
+    '| Check | Principle | Status | Detail |',
+    '| :--- | :--- | :---: | :--- |',
+    ...audit.readinessChecks.map(
+      (c) => `| ${c.label} | ${c.principle} | ${c.passed ? 'PASS' : 'FAIL'} | ${c.detail} |`,
+    ),
+  );
+
+  if (audit.slopFindings.length > 0) {
+    lines.push(
+      '',
+      '### Flagged Vague / Slop Terms',
+      ...audit.slopFindings.map(
+        (f) => `- **\`${f.term}\`** in \`${f.location}\` ("${f.excerpt}") — ${f.suggestion}`,
+      ),
     );
   }
 

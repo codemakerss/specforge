@@ -96,8 +96,13 @@ describe('@specforge/web Agent Studio', () => {
     const t2 = await chat('Approve Discovery');
     expect(t2.activeView).toBe('requirements');
 
-    await chat('Approve Requirements');
-    const t4 = await chat('Use recommended defaults');
+    const t3 = await chat('Approve Requirements');
+    expect(t3.activeView).toBe('grill');
+
+    // Walk all 3 Grill-Stack frontiers -> unlocks & drafts PRD
+    await chat('Accept recommended defaults for DEC-001 & DEC-002');
+    await chat('Accept recommended defaults for DEC-003 & DEC-004');
+    const t4 = await chat('Accept recommended defaults for DEC-005');
     expect(t4.activeView).toBe('prd');
 
     await chat('Approve PRD');

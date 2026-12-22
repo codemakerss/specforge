@@ -10,6 +10,7 @@ import {
 } from '../schemas/state.js';
 import {
   renderCritiqueMarkdown,
+  renderDecisionsMarkdown,
   renderGitHubIssues,
   renderInsightsMarkdown,
   renderPrdMarkdown,
@@ -19,6 +20,7 @@ import {
   renderTraceabilityMarkdown,
 } from '../renderers/index.js';
 import { verifyTraceability } from '../traceability/verifier.js';
+import { runUnslopAndReadinessAudit } from '../grill/unslop.js';
 
 export const CONFIG_FILE_NAME = 'specforge.config.json';
 export const STATE_DIR_NAME = '.specforge';
@@ -93,6 +95,7 @@ export async function savePipelineState(
 export interface RenderedArtifactPaths {
   insights?: string;
   requirements?: string;
+  decisions?: string;
   prd?: string;
   sdd?: string;
   tasks?: string;
@@ -125,6 +128,16 @@ export async function writeRenderedArtifacts(
     await writeFile(
       paths.requirements,
       renderRequirementsMarkdown(state.projectName, state.requirements),
+      'utf-8',
+    );
+  }
+
+  if (state.grill) {
+    paths.decisions = path.join(outputDir, 'decisions.md');
+    const audit = runUnslopAndReadinessAudit(state);
+    await writeFile(
+      paths.decisions,
+      renderDecisionsMarkdown(state.projectName, state.grill, audit),
       'utf-8',
     );
   }

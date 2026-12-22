@@ -5,4 +5,5 @@ export * from './prd.js';
 export * from './sdd.js';
 export * from './tasks.js';
 export * from './critique.js';
+export * from './grill.js';
 export * from './state.js';

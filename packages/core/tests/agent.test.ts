@@ -47,16 +47,31 @@ describe('SpecForgeAgent conversational Q&A entry point', () => {
     expect(turn3.state.stageStatuses.discovery).toBe('approved');
     expect(turn3.state.requirements?.requirements.length).toBeGreaterThanOrEqual(4);
 
-    // 4. Approve requirements -> triggers PRD Clarifying Q&A
+    // 4. Approve requirements -> launches Grill-Stack Mode (Hard PRD Draft Lock)
     const turn4 = await agent.chat('Approve Requirements');
-    expect(turn4.message.pendingQuestions?.stage).toBe('prd');
-    expect(turn4.message.pendingQuestions?.questions.length).toBeGreaterThanOrEqual(2);
+    expect(turn4.activeView).toBe('grill');
+    expect(turn4.state.grill?.draftLocked).toBe(true);
+    expect(turn4.message.activeGrillFrontier?.map((n) => n.id)).toEqual(['DEC-001', 'DEC-002']);
 
-    // 5. Answer PRD Clarifying Q&A -> drafts PRD
-    const turn5 = await agent.chat('Start opt-in for individuals and gate Team Dashboard at 5+ seats');
+    // 4b. Verify Hard Draft Lock refuses premature PRD drafting
+    const lockedTurn = await agent.chat('skip grill and draft prd right now');
+    expect(lockedTurn.state.prd).toBeUndefined();
+    expect(lockedTurn.message.content).toContain('PRD Draft Locked');
+
+    // 5. Walk all 3 Grill-Stack frontiers -> /unslop 100% -> unlocks & drafts PRD
+    const grill1 = await agent.chat('Accept recommended defaults for DEC-001 & DEC-002');
+    expect(grill1.message.activeGrillFrontier?.map((n) => n.id)).toEqual(['DEC-003', 'DEC-004']);
+
+    const grill2 = await agent.chat('Accept recommended defaults for DEC-003 & DEC-004');
+    expect(grill2.message.activeGrillFrontier?.map((n) => n.id)).toEqual(['DEC-005']);
+
+    const turn5 = await agent.chat('Accept recommended defaults for DEC-005');
     expect(turn5.activeView).toBe('prd');
+    expect(turn5.state.grill?.draftLocked).toBe(false);
+    expect(turn5.unslop.readyForDev).toBe(true);
+    expect(turn5.unslop.score).toBe(100);
     expect(turn5.state.prd?.productName).toBe('FocusFlow');
-    expect(turn5.state.prdAnswers.length).toBeGreaterThanOrEqual(2);
+    expect(turn5.state.prdAnswers.length).toBeGreaterThanOrEqual(5);
 
     // 6. Approve PRD -> triggers SDD Technical Q&A
     const turn6 = await agent.chat('Approve PRD');

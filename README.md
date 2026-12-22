@@ -13,7 +13,8 @@ Prompting a generic chat UI to "write a PRD and design doc" usually produces ung
 | Capability | What It Does |
 | :--- | :--- |
 | **Single Q&A Agent Entry Point** | Talk to `SpecForgeAgent` via `specforge ui` (Web Chat + Live M3 Canvas) or `specforge chat` (terminal) — it calls structured SpecForge tools autonomously |
-| **Google M3 Agent Studio (`@specforge/web`)** | Split-screen light-first Material Design 3 workspace: Q&A chat on the left, live-updating Insights/PRD/SDD/Tasks/Traceability canvas on the right |
+| **Grill-Stack Clarification (`grill-me` + `pstack`)** | Playbook router + dependency-ordered Decision Tree (`DEC-001`..`DEC-N`) with Hard PRD Draft Lock, opinionated defaults, and deterministic `/unslop` + Ready-for-Dev linter |
+| **Google M3 Agent Studio (`@specforge/web`)** | Light-first Material Design 3 workspace with top-bar **`Agent Q&A` / `Dashboard`** mode switch sharing live state, inline SVG diagrams, and Decision Tree progress |
 | **5-Stage Greenfield Pipeline** | `Signals (SIG)` → `Customer Insights (INS)` → `Requirements (REQ)` → `PRD` → `SDD (COMP/ADR/API/MODEL)` → `Tasks (TASK)` |
 | **Interactive HITL Gates** | Pauses between stages for clarifying Q&A, approval, revision with PM feedback, or pause & resume (`specforge resume`) |
 | **Red-Team Critique Board** | Reviews every draft through **Staff Engineer**, **Security & Privacy**, and **UX Advocate** lenses, auto-revising blockers before human sign-off |

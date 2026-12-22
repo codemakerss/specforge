@@ -6,6 +6,7 @@ import { ClarifyingAnswerSchema, ProductRequirementsDocSchema } from './prd.js';
 import { SoftwareDesignDocSchema } from './sdd.js';
 import { TaskBreakdownOutputSchema } from './tasks.js';
 import { CritiqueReportSchema } from './critique.js';
+import { GrillSessionSchema } from './grill.js';
 
 export const STAGE_ORDER = [
   'discovery',
@@ -76,6 +77,7 @@ export const PipelineStateSchema = z.object({
   signals: z.array(FeedbackSignalSchema).default([]),
   discovery: DiscoveryOutputSchema.optional(),
   requirements: RequirementsOutputSchema.optional(),
+  grill: GrillSessionSchema.optional(),
   prdAnswers: z.array(ClarifyingAnswerSchema).default([]),
   prd: ProductRequirementsDocSchema.optional(),
   sddAnswers: z.array(ClarifyingAnswerSchema).default([]),

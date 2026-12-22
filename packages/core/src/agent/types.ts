@@ -1,11 +1,12 @@
 import type { StageId } from '../schemas/state.js';
 import type { ClarifyingQuestion } from '../schemas/prd.js';
+import type { DecisionNode, PlaybookType, UnslopAuditReport } from '../schemas/grill.js';
 import type { PipelineState, ProjectConfig } from '../schemas/state.js';
 import type { TraceabilityReport } from '../traceability/verifier.js';
 import type { RenderedArtifactPaths } from '../engine/store.js';
 import type { MockProviderOptions, StructuredLLMProvider } from '../providers/index.js';
 
-export type ActiveCanvasView = StageId | 'signals' | 'traceability';
+export type ActiveCanvasView = StageId | 'signals' | 'grill' | 'traceability';
 
 export interface SuggestedReply {
   label: string;
@@ -30,6 +31,7 @@ export interface AgentMessage {
     stage: 'prd' | 'sdd';
     questions: ClarifyingQuestion[];
   };
+  activeGrillFrontier?: DecisionNode[];
   activeView?: ActiveCanvasView;
 }
 
@@ -37,6 +39,7 @@ export interface AgentTurnResult {
   message: AgentMessage;
   state: PipelineState;
   traceability: TraceabilityReport;
+  unslop: UnslopAuditReport;
   activeView: ActiveCanvasView;
   artifacts: RenderedArtifactPaths;
 }
@@ -52,4 +55,10 @@ export type DashboardAction =
   | { type: 'ingest'; content: string; author?: string; segment?: string }
   | { type: 'draft'; stage: StageId }
   | { type: 'approve'; stage: StageId }
-  | { type: 'revise'; stage: StageId; feedback: string };
+  | { type: 'revise'; stage: StageId; feedback: string }
+  | { type: 'start_grill'; playbook?: PlaybookType }
+  | {
+      type: 'answer_grill';
+      answers: Array<{ decisionId: string; answer: string; defer?: boolean }>;
+    }
+  | { type: 'unslop' };

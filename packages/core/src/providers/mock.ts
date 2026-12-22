@@ -262,6 +262,13 @@ export function createMockProvider(options: MockProviderOptions = {}): Structure
                     cons: ['Requires background TTL purge job'],
                     selected: true,
                   },
+                  {
+                    title: 'Database-level transparent encryption + 30-day message log',
+                    summary: 'Rely only on disk encryption and keep full Slack messages for 30 days.',
+                    pros: ['Slightly less application code'],
+                    cons: ['Violates enterprise PII minimization and 24h retention ceiling'],
+                    selected: false,
+                  },
                 ],
                 acceptanceCriteria: [
                   {
@@ -276,6 +283,97 @@ export function createMockProvider(options: MockProviderOptions = {}): Structure
                   },
                 ],
                 insightIds: ['INS-001', 'INS-002', 'INS-003'],
+              },
+            ],
+          };
+          break;
+        }
+
+        case 'GrillTreeOutput': {
+          raw = {
+            playbook: 'b2b-saas',
+            playbookReason:
+              'Detected team/SaaS workflow signals (Slack + Google Calendar + Manager Dashboard); routing to B2B SaaS Grill-Stack playbook.',
+            decisions: [
+              {
+                id: 'DEC-001',
+                branch: 'premise',
+                principle: 'Attack the Premise & Subtract Scope',
+                question:
+                  'Can MVP skip building a custom desktop app and operate 100% through Google Calendar + Slack integrations plus a lightweight web settings/analytics app?',
+                rationale:
+                  'Shipping a cross-platform desktop client doubles engineering effort and duplicates calendar/Slack habits.',
+                recommendedOption:
+                  'Yes — zero desktop app in v1; sync purely via Google Calendar webhooks, Slack Events/Bot, and web dashboard.',
+                alternativeOption:
+                  'Build a macOS/Windows menu-bar app for manual focus timers in v1.',
+                dependsOn: [],
+                status: 'open',
+                linkedReqIds: ['REQ-001'],
+              },
+              {
+                id: 'DEC-002',
+                branch: 'scope',
+                principle: 'Decision-Tree Frontier · Scope Cutoff',
+                question:
+                  'Should FocusFlow auto-book weekly focus blocks on user calendars immediately on signup, or start by shielding user-tagged FocusFlow blocks with an opt-in auto-scheduler?',
+                rationale:
+                  'Modifying calendars without explicit consent causes immediate churn during pilot onboarding.',
+                recommendedOption:
+                  'Opt-in first: shield tagged/FocusFlow blocks automatically and offer 1-click weekly auto-scheduling during onboarding.',
+                alternativeOption:
+                  'Auto-book 2-hour morning blocks on every connected calendar immediately.',
+                dependsOn: [],
+                status: 'open',
+                linkedReqIds: ['REQ-001'],
+              },
+              {
+                id: 'DEC-003',
+                branch: 'edge-cases',
+                principle: 'grill-me · Conflict Precedence',
+                question:
+                  'When a newly accepted Google Calendar meeting overlaps an active FocusFlow block, which event wins?',
+                rationale:
+                  'Unresolved calendar overlap rules cause engineers to miss live meetings or lose focus shields silently.',
+                recommendedOption:
+                  'Accepted meetings always win — automatically pause Slack DND for the overlap window and resume afterward if >= 30m remains.',
+                alternativeOption:
+                  'Keep the focus block locked and auto-decline conflicting meeting invites.',
+                dependsOn: ['DEC-001', 'DEC-002'],
+                status: 'open',
+                linkedReqIds: ['REQ-001'],
+              },
+              {
+                id: 'DEC-004',
+                branch: 'edge-cases',
+                principle: 'grill-me · Manual Override & Abuse Bounds',
+                question:
+                  'If an engineer manually clears Slack DND mid-focus block, should FocusFlow re-assert DND—and how do we prevent teammates from abusing the Break-Glass button?',
+                rationale:
+                  'Fighting user intent breaks trust; unrestricted Break-Glass turns every ping into "urgent".',
+                recommendedOption:
+                  'Respect manual Slack status changes (end focus session cleanly) and cap Break-Glass at 3 overrides/sender/day with 1-click recipient urgency feedback.',
+                alternativeOption:
+                  'Re-enforce DND every 5 minutes and allow unlimited Break-Glass clicks.',
+                dependsOn: ['DEC-001', 'DEC-002'],
+                status: 'open',
+                linkedReqIds: ['REQ-001', 'REQ-002'],
+              },
+              {
+                id: 'DEC-005',
+                branch: 'verification',
+                principle: 'pstack · Prove It Works (Empirical SLA)',
+                question:
+                  'What exact empirical latency, retention, and privacy checks must pass in CI/staging before v1 ships?',
+                rationale:
+                  'Replaces vague "fast and private" claims with automated, falsifiable pass/fail acceptance checks.',
+                recommendedOption:
+                  'Calendar-to-Slack sync < 15s p95; AES-256-GCM token encryption round-trip test; automated 24h TTL digest purge verification; API test asserting Team Health returns privacyLocked=true when active members < 5.',
+                alternativeOption:
+                  'Manual QA sign-off without automated SLA or k-anonymity assertions.',
+                dependsOn: ['DEC-003', 'DEC-004'],
+                status: 'open',
+                linkedReqIds: ['REQ-003', 'REQ-004'],
               },
             ],
           };

@@ -24,8 +24,18 @@ import {
 } from '../engine/store.js';
 import { verifyTraceability, type TraceabilityReport } from '../traceability/verifier.js';
 import {
+  GRILL_BRANCH_LABELS,
+  PLAYBOOKS,
+  getFrontierNodes,
+  getGrillProgress,
+  isDraftLocked,
+  runUnslopAndReadinessAudit,
+} from '../grill/index.js';
+import type { UnslopAuditReport } from '../schemas/grill.js';
+import {
   buildAiSdkTools,
   DEMO_FOCUSFLOW_SIGNALS,
+  executeAnswerGrillFrontier,
   executeApproveStage,
   executeGetClarifyingQuestions,
   executeIngestSignal,
@@ -35,6 +45,8 @@ import {
   executeRunRequirements,
   executeRunSdd,
   executeRunTasks,
+  executeRunUnslopAudit,
+  executeStartGrillSession,
   executeVerifyTraceability,
   type ToolExecutionContext,
 } from './tools.js';
@@ -50,17 +62,17 @@ import type {
 
 const AGENT_SYSTEM_PROMPT = `You are SpecForge Agent, an expert Principal Product Manager & Staff Software Architect acting as the single conversational Q&A entry point for building greenfield products.
 
-Your mission: guide the user naturally through the SpecForge pipeline:
-  Customer Signals (SIG) -> Discovery Insights (INS) -> Requirements (REQ) -> Clarifying Q&A -> PRD -> Technical Q&A -> SDD -> Coding-Agent Tasks (TASK) -> Traceability Verification.
+Your mission: guide the user through the SpecForge Grill-Stack pipeline:
+  Customer Signals (SIG) -> Discovery Insights (INS) -> Requirements (REQ) -> Grill-Stack Decision Tree (grill-me + pstack) -> /unslop Readiness Audit -> PRD -> Technical Q&A -> SDD -> Coding-Agent Tasks (TASK) -> Traceability Verification.
 
-Operating rules:
-1. Always use your tools to mutate or generate specs—never hallucinate specs only in chat prose without persisting them through the stage tools.
-2. When the user shares a product idea or customer feedback, call \`ingest_signals\` and then \`run_discovery\` (unless they only want to add notes).
-3. Before drafting \`prd\` or \`sdd\`, ALWAYS call \`get_clarifying_questions\` first and ask the user those concise Q&A questions before proceeding, unless the user explicitly tells you to use defaults or already answered them.
-4. When the user answers your clarifying questions, call \`record_clarifying_answers\` and immediately draft the corresponding stage (\`run_prd\` or \`run_sdd\`).
-5. When the user approves a stage, call \`approve_stage\` and move cleanly to the next stage (or ask clarifying Q&A if entering PRD/SDD).
-6. When the user requests changes or edits to any stage, call that stage's \`run_*\` tool with \`feedback\`.
-7. Keep your replies crisp, structured, and helpful—summarize the key outputs and clearly prompt the user on the next decision or question.`;
+Operating rules (combining grill-me + poteto pstack):
+1. Always use your tools to mutate or generate specs—never hallucinate specs only in chat prose without persisting them through tools.
+2. Inversion of Control & Zero Premature Drafting: After Requirements are approved, ALWAYS call \`start_grill_session\` to lock PRD drafting and grill the PM branch-by-branch (2 decisions per frontier) using Attack the Premise, Subtract Before Adding, Exhaust the Design Space, and Prove It Works.
+3. For every open decision node, present the question, guiding principle, Recommended Default, and Alternative cleanly so the PM stays in control without fatigue.
+4. When the PM answers a frontier, call \`answer_grill_frontier\`. Once all decision nodes are settled and PRD drafting unlocks, call \`run_unslop_audit\` and then \`run_prd\`.
+5. Before drafting \`sdd\`, call \`get_clarifying_questions({ stage: 'sdd' })\` first unless already answered.
+6. Reject vague buzzwords ("seamless", "robust", "fast" without a metric) and demand measurable SLAs and testable Given/When/Then criteria.
+7. Keep replies concise, direct, and unslopped.`;
 
 export class SpecForgeAgent {
   private readonly projectDir: string;
@@ -139,6 +151,10 @@ export class SpecForgeAgent {
     return verifyTraceability(this.state);
   }
 
+  getUnslopAudit(): UnslopAuditReport {
+    return runUnslopAndReadinessAudit(this.state);
+  }
+
   async reset(options?: { loadDemo?: boolean }): Promise<AgentTurnResult> {
     this.state = createInitialState(this.config.projectName);
     this.pendingQuestions = undefined;
@@ -163,6 +179,7 @@ export class SpecForgeAgent {
       message: welcome,
       state: this.state,
       traceability: this.getTraceability(),
+      unslop: this.getUnslopAudit(),
       activeView: this.activeView,
       artifacts: this.artifacts,
     };
@@ -211,6 +228,12 @@ export class SpecForgeAgent {
     }
 
     const traceability = verifyTraceability(this.state);
+    const unslop = runUnslopAndReadinessAudit(this.state);
+    const activeGrillFrontier =
+      this.state.grill && isDraftLocked(this.state.grill)
+        ? getFrontierNodes(this.state.grill)
+        : undefined;
+
     const assistantMsg: AgentMessage = {
       id: `msg-${Date.now()}-a`,
       role: 'assistant',
@@ -219,6 +242,7 @@ export class SpecForgeAgent {
       toolCalls: traces.length > 0 ? traces : undefined,
       suggestedReplies: this.buildSuggestedReplies(),
       pendingQuestions: this.pendingQuestions,
+      activeGrillFrontier: activeGrillFrontier?.length ? activeGrillFrontier : undefined,
       activeView: this.activeView,
     };
     this.messages.push(assistantMsg);
@@ -227,6 +251,7 @@ export class SpecForgeAgent {
       message: assistantMsg,
       state: this.state,
       traceability,
+      unslop,
       activeView: this.activeView,
       artifacts: this.artifacts,
     };
@@ -264,6 +289,25 @@ export class SpecForgeAgent {
         sourceFile: 'dashboard-input.md',
       });
       summary = `Ingested new signal **${sig.id}** from Dashboard Mode.`;
+    } else if (action.type === 'start_grill') {
+      const { grill, frontier } = await executeStartGrillSession(ctx, action.playbook);
+      summary = this.formatGrillFrontierPrompt(grill.playbook, frontier, grill.playbookReason);
+    } else if (action.type === 'answer_grill') {
+      const res = await executeAnswerGrillFrontier(ctx, action.answers);
+      if (res.unlocked) {
+        const audit = executeRunUnslopAudit(ctx);
+        const prdRes = await executeRunPrd(ctx);
+        summary = `All **${res.grill.decisions.length} Grill-Stack decisions** resolved (Readiness: **${audit.score}%**, ${audit.slopFindings.length} slop hit(s)). Unlocked and drafted the **PRD for ${prdRes.prd.productName}** (Red-Team: **${prdRes.critique.score}/10**).`;
+      } else {
+        const progress = getGrillProgress(res.grill);
+        summary =
+          `Saved ${action.answers.length} decision(s) (**${progress.resolved + progress.deferred}/${progress.total}** settled). Next frontier:\n\n` +
+          this.formatGrillFrontierLines(res.nextFrontier);
+      }
+    } else if (action.type === 'unslop') {
+      const audit = executeRunUnslopAudit(ctx);
+      ctx.setActiveView('grill');
+      summary = `Ready-for-Dev & \`/unslop\` Audit: **${audit.score}%** (${audit.readyForDev ? 'READY' : 'NEEDS ATTENTION'}, ${audit.slopFindings.length} slop hit(s)).`;
     } else if (action.type === 'draft') {
       if (action.stage === 'discovery') {
         const res = await executeRunDiscovery(ctx);
@@ -290,8 +334,21 @@ export class SpecForgeAgent {
         const res = await executeRunRequirements(ctx);
         summary = `Approved **Discovery** and drafted **${res.requirements.requirements.length} Requirements** (Red-Team: **${res.critique.score}/10**).`;
       } else if (action.stage === 'requirements' && !this.state.prd) {
-        const res = await executeRunPrd(ctx);
-        summary = `Approved **Requirements** and drafted the **PRD** for **${res.prd.productName}** (Red-Team: **${res.critique.score}/10**).`;
+        if (!this.state.grill) {
+          const { grill, frontier } = await executeStartGrillSession(ctx);
+          summary =
+            `Approved **Requirements** and launched **Grill-Stack Mode** (PRD locked until ${grill.decisions.length} decisions close).\n\n` +
+            this.formatGrillFrontierLines(frontier);
+        } else if (isDraftLocked(this.state.grill)) {
+          ctx.setActiveView('grill');
+          const frontier = getFrontierNodes(this.state.grill);
+          summary =
+            `PRD draft is still **LOCKED** by Grill-Stack Mode. Resolve the open frontier first:\n\n` +
+            this.formatGrillFrontierLines(frontier);
+        } else {
+          const res = await executeRunPrd(ctx);
+          summary = `Approved **Requirements** and drafted the **PRD** for **${res.prd.productName}** (Red-Team: **${res.critique.score}/10**).`;
+        }
       } else if (action.stage === 'prd' && !this.state.sdd) {
         const res = await executeRunSdd(ctx);
         summary = `Approved **PRD** and designed the **SDD** (${res.sdd.components.length} components, Red-Team: **${res.critique.score}/10**).`;
@@ -309,6 +366,12 @@ export class SpecForgeAgent {
     }
 
     const traceability = verifyTraceability(this.state);
+    const unslop = runUnslopAndReadinessAudit(this.state);
+    const activeGrillFrontier =
+      this.state.grill && isDraftLocked(this.state.grill)
+        ? getFrontierNodes(this.state.grill)
+        : undefined;
+
     const assistantMsg: AgentMessage = {
       id: `msg-${Date.now()}-act`,
       role: 'assistant',
@@ -317,6 +380,7 @@ export class SpecForgeAgent {
       toolCalls: traces.length > 0 ? traces : undefined,
       suggestedReplies: this.buildSuggestedReplies(),
       pendingQuestions: this.pendingQuestions,
+      activeGrillFrontier: activeGrillFrontier?.length ? activeGrillFrontier : undefined,
       activeView: this.activeView,
     };
     this.messages.push(assistantMsg);
@@ -325,6 +389,7 @@ export class SpecForgeAgent {
       message: assistantMsg,
       state: this.state,
       traceability,
+      unslop,
       activeView: this.activeView,
       artifacts: this.artifacts,
     };
@@ -387,7 +452,50 @@ export class SpecForgeAgent {
       ].join('\n');
     }
 
-    // 2. Handle traceability / verify / status questions
+    // 2. Handle /unslop & readiness audit requests
+    if (lower.includes('unslop') || lower.includes('readiness')) {
+      const audit = executeRunUnslopAudit(ctx);
+      ctx.setActiveView('grill');
+      return [
+        `Deterministic \`/unslop\` & Ready-for-Dev Audit: **${audit.score}%** (**${audit.readyForDev ? 'READY FOR DEV' : 'NEEDS ATTENTION'}**)`,
+        '',
+        ...audit.readinessChecks.map(
+          (c) => `- ${c.passed ? '✅' : '❌'} **${c.label}** *(${c.principle})*: ${c.detail}`,
+        ),
+        ...(audit.slopFindings.length
+          ? [
+              '',
+              `**Flagged vague terms (${audit.slopFindings.length}):**`,
+              ...audit.slopFindings.map((f) => `- \`${f.term}\` in \`${f.location}\`: ${f.suggestion}`),
+            ]
+          : []),
+      ].join('\n');
+    }
+
+    // 2b. Handle explicit "grill me" trigger
+    if (
+      (lower.includes('grill') || lower.includes('decision tree')) &&
+      !lower.includes('skip grill') &&
+      !lower.includes('draft prd') &&
+      this.state.discovery &&
+      this.state.requirements
+    ) {
+      if (!this.state.grill) {
+        const { grill, frontier } = await executeStartGrillSession(ctx);
+        return this.formatGrillFrontierPrompt(grill.playbook, frontier, grill.playbookReason);
+      }
+      ctx.setActiveView('grill');
+      const frontier = getFrontierNodes(this.state.grill);
+      if (frontier.length > 0) {
+        return (
+          `Grill-Stack Mode is active (**PRD draft locked** until ${frontier.length} frontier decision(s) resolve):\n\n` +
+          this.formatGrillFrontierLines(frontier)
+        );
+      }
+      return 'All Grill-Stack decision branches are resolved and PRD drafting is unlocked!';
+    }
+
+    // 2c. Handle traceability / verify / status questions
     if (
       lower.includes('traceability') ||
       lower.includes('verify') ||
@@ -403,6 +511,70 @@ export class SpecForgeAgent {
         `- Must-Have Reqs → PRD: **${report.coverage.mustHaveRequirementsCoveredByPrd}%**`,
         `- PRD Reqs → SDD: **${report.coverage.prdRequirementsCoveredBySdd}%**`,
         `- SDD Components → Tasks: **${report.coverage.sddComponentsCoveredByTasks}%**`,
+      ].join('\n');
+    }
+
+    // 3. Handle active Grill-Stack Decision-Tree Frontier (Hard Draft Lock!)
+    if (this.state.grill && isDraftLocked(this.state.grill)) {
+      const frontier = getFrontierNodes(this.state.grill);
+
+      // Enforce hard draft lock if user tries to jump straight to PRD without settling decisions
+      if (
+        (lower.includes('skip grill') || lower.includes('draft prd')) &&
+        !lower.includes('default') &&
+        !lower.includes('accept') &&
+        !lower.includes('force')
+      ) {
+        ctx.setActiveView('grill');
+        return (
+          `🔒 **PRD Draft Locked (grill-me rule):** I will not draft the PRD while **${this.state.grill.decisions.filter((d) => d.status === 'open').length} decision-tree node(s)** remain open.\n\n` +
+          this.formatGrillFrontierLines(frontier) +
+          '\n\nReply with your decisions (or click **Accept recommended defaults for this branch**).'
+        );
+      }
+
+      const useDefaults =
+        lower.includes('default') ||
+        lower.includes('accept') ||
+        lower.includes('recommended') ||
+        lower.includes('looks good') ||
+        lower.includes('proceed');
+      const useAlternative = lower.includes('alternative');
+      const deferToV2 = lower.includes('defer');
+
+      const answers = frontier.map((node, idx) => ({
+        decisionId: node.id,
+        defer: deferToV2,
+        answer: useDefaults
+          ? node.recommendedOption
+          : useAlternative
+            ? node.alternativeOption
+            : idx === 0
+              ? input
+              : `${node.recommendedOption} (aligned with PM guidance: "${input}")`,
+      }));
+
+      const res = await executeAnswerGrillFrontier(ctx, answers);
+      const progress = getGrillProgress(res.grill);
+
+      if (res.unlocked) {
+        const audit = executeRunUnslopAudit(ctx);
+        const prdRes = await executeRunPrd(ctx);
+        return [
+          `🔓 **All ${progress.total} Grill-Stack decisions settled!**`,
+          `- **\`/unslop\` & Readiness Audit:** **${audit.score}%** (${audit.slopFindings.length} vague/slop terms)`,
+          `- **PRD Drafted for ${prdRes.prd.productName}** (Red-Team: **${prdRes.critique.score}/10**, grounded in \`DEC-001\`..\`DEC-00${progress.total}\`)`,
+          '',
+          'Inspect the PRD and Decision Ledger (`decisions.md`) on the live canvas—reply **Approve PRD** to move to SDD technical Q&A, or request any revision.',
+        ].join('\n');
+      }
+
+      return [
+        `Recorded **${answers.map((a) => a.decisionId).join(', ')}** (**${progress.resolved + progress.deferred}/${progress.total}** decisions settled · PRD still locked until complete).`,
+        '',
+        this.formatGrillFrontierLines(res.nextFrontier),
+        '',
+        'Reply with your call on this branch, or click **Accept recommended defaults** to continue.',
       ].join('\n');
     }
 
@@ -544,26 +716,29 @@ export class SpecForgeAgent {
     }
     if (this.state.stageStatuses.requirements !== 'approved') {
       await executeApproveStage(ctx, 'requirements');
-      const questions = await executeGetClarifyingQuestions(ctx, 'prd');
-      return [
-        'Approved **Requirements**! Before I draft the **PRD**, please clarify two quick product decisions:',
-        '',
-        ...questions.map(
-          (q) => `**${q.id}:** ${q.question}\n*Default:* ${q.defaultAssumption}`,
-        ),
-        '',
-        'Reply with your preferences, or click **Use recommended defaults** to draft the PRD immediately.',
-      ].join('\n');
+      const { grill, frontier } = await executeStartGrillSession(ctx);
+      return (
+        `Approved **Requirements**! Before I draft the PRD, I am activating **Grill-Stack Mode** (\`grill-me\` + \`pstack\` · **PRD draft locked** until all ${grill.decisions.length} decision branches close).\n\n` +
+        this.formatGrillFrontierPrompt(grill.playbook, frontier, grill.playbookReason)
+      );
     }
 
     // Stage 3: PRD
     if (!this.state.prd) {
-      const questions = await executeGetClarifyingQuestions(ctx, 'prd');
-      return [
-        'Before drafting the **PRD**, please clarify:',
-        '',
-        ...questions.map((q) => `**${q.id}:** ${q.question}`),
-      ].join('\n');
+      if (!this.state.grill) {
+        const { grill, frontier } = await executeStartGrillSession(ctx);
+        return this.formatGrillFrontierPrompt(grill.playbook, frontier, grill.playbookReason);
+      }
+      if (isDraftLocked(this.state.grill)) {
+        const frontier = getFrontierNodes(this.state.grill);
+        ctx.setActiveView('grill');
+        return (
+          '🔒 **PRD draft is locked** until the remaining Grill-Stack frontier resolves:\n\n' +
+          this.formatGrillFrontierLines(frontier)
+        );
+      }
+      const res = await executeRunPrd(ctx);
+      return `Drafted **PRD for ${res.prd.productName}** (Red-Team: **${res.critique.score}/10**). Ready to approve?`;
     }
     if (this.state.stageStatuses.prd !== 'approved') {
       await executeApproveStage(ctx, 'prd');
@@ -648,7 +823,11 @@ export class SpecForgeAgent {
   }
 
   private findCurrentReviewStage(): StageId | null {
-    if (this.activeView !== 'signals' && this.activeView !== 'traceability') {
+    if (
+      this.activeView !== 'signals' &&
+      this.activeView !== 'grill' &&
+      this.activeView !== 'traceability'
+    ) {
       return this.activeView;
     }
     for (let i = STAGE_ORDER.length - 1; i >= 0; i -= 1) {
@@ -659,6 +838,29 @@ export class SpecForgeAgent {
       }
     }
     return null;
+  }
+
+  private formatGrillFrontierPrompt(
+    playbook: keyof typeof PLAYBOOKS,
+    frontier: ReturnType<typeof getFrontierNodes>,
+    reason: string,
+  ): string {
+    return [
+      `**Playbook Routed:** ${PLAYBOOKS[playbook].label} — *${reason}*`,
+      '',
+      this.formatGrillFrontierLines(frontier),
+      '',
+      'Reply with your decisions (or click **Accept recommended defaults** to walk to the next branch).',
+    ].join('\n');
+  }
+
+  private formatGrillFrontierLines(frontier: ReturnType<typeof getFrontierNodes>): string {
+    return frontier
+      .map(
+        (n) =>
+          `**${n.id}** · *${GRILL_BRANCH_LABELS[n.branch]}* (\`${n.principle}\`)\n${n.question}\n- **Recommended:** ${n.recommendedOption}\n- **Alternative:** ${n.alternativeOption}`,
+      )
+      .join('\n\n');
   }
 
   private inferActiveView(): ActiveCanvasView {
@@ -687,6 +889,25 @@ export class SpecForgeAgent {
   }
 
   private buildSuggestedReplies(): SuggestedReply[] {
+    if (this.state.grill && isDraftLocked(this.state.grill)) {
+      const frontier = getFrontierNodes(this.state.grill);
+      const ids = frontier.map((n) => n.id).join(' & ');
+      return [
+        {
+          label: `Accept recommended defaults (${ids})`,
+          prompt: `Accept the recommended defaults for ${ids}`,
+        },
+        {
+          label: `Use alternative approach (${ids})`,
+          prompt: `Choose the alternative option for ${ids}`,
+        },
+        {
+          label: 'Run /unslop readiness check',
+          prompt: 'Run the /unslop and ready-for-dev audit',
+        },
+      ];
+    }
+
     if (this.pendingQuestions) {
       const stageLabel = this.pendingQuestions.stage.toUpperCase();
       return [
@@ -733,12 +954,12 @@ export class SpecForgeAgent {
     if (this.state.stageStatuses.requirements !== 'approved') {
       return [
         {
-          label: 'Approve Requirements → PRD Q&A',
-          prompt: 'Approve Requirements and ask me clarifying questions for the PRD',
+          label: 'Approve Requirements → Start Grill-Stack',
+          prompt: 'Approve Requirements and start Grill-Stack clarification before PRD',
         },
         {
-          label: 'Add /focus slash command',
-          prompt: 'Revise requirements to include a manual Slack /focus slash command fallback',
+          label: 'Run /unslop Readiness Audit',
+          prompt: 'Run /unslop readiness audit on requirements',
         },
       ];
     }
