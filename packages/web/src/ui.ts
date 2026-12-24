@@ -866,12 +866,17 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
         <div class="mode-switch" role="tablist" aria-label="Workspace Mode">
           <button id="modeBtnAgent" class="mode-btn active" role="tab" aria-selected="true" onclick="setUiMode('agent')">
             <span>✦</span>
-            <span>Agent Q&amp;A</span>
+            <span id="lblModeAgent">Agent Q&amp;A</span>
           </button>
           <button id="modeBtnDashboard" class="mode-btn" role="tab" aria-selected="false" onclick="setUiMode('dashboard')">
             <span>⊞</span>
-            <span>Dashboard</span>
+            <span id="lblModeDashboard">Dashboard</span>
           </button>
+        </div>
+
+        <div class="mode-switch" role="group" aria-label="Language Switch">
+          <button id="langBtnEn" class="mode-btn active" style="padding:5px 10px;" onclick="setUiLang('en')">EN</button>
+          <button id="langBtnZh" class="mode-btn" style="padding:5px 10px;" onclick="setUiLang('zh')">中文</button>
         </div>
 
         <button id="modelSettingsBtn" class="btn btn-outlined" onclick="openModelSettings()" title="Configure LLM API Format, Base URL, Model &amp; Key">
@@ -883,8 +888,8 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           ● Traceability Ready
         </button>
 
-        <button class="btn btn-outlined" onclick="openExportModal()">Export Pack</button>
-        <button class="btn btn-tonal" onclick="resetSession(true)">Load Demo</button>
+        <button id="btnTopExport" class="btn btn-outlined" onclick="openExportModal()">Export Pack</button>
+        <button id="btnTopDemo" class="btn btn-tonal" onclick="resetSession(true)">Load Demo</button>
       </div>
     </header>
 
@@ -898,22 +903,22 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       <aside id="dashSidebar" class="dash-sidebar" aria-label="Pipeline Navigation">
         <div class="side-card">
           <div class="side-title">
-            <span>Pipeline Stages</span>
+            <span id="lblPipelineStages">Pipeline Stages</span>
             <span id="dashProgressCount" style="font-family:var(--sf-font-mono);">0/5</span>
           </div>
           <nav id="dashStepper" style="display:flex;flex-direction:column;gap:4px;"></nav>
         </div>
         <div class="side-card">
           <div class="side-title">
-            <span>Coverage Health</span>
-            <button class="btn btn-outlined" style="padding:2px 8px;font-size:11px;" onclick="setCanvasTab('traceability')">Matrix</button>
+            <span id="lblCoverageHealth">Coverage Health</span>
+            <button id="btnCovMatrix" class="btn btn-outlined" style="padding:2px 8px;font-size:11px;" onclick="setCanvasTab('traceability')">Matrix</button>
           </div>
           <div id="dashCoverage" style="display:flex;flex-direction:column;gap:8px;font-size:12px;"></div>
         </div>
         <div class="side-card" style="background:var(--sf-surface-low);">
-          <div class="side-title"><span>Prefer Q&amp;A?</span></div>
-          <p style="margin:0;font-size:12px;color:var(--sf-text-muted);">Switch back to Agent Q&amp;A anytime—all signals, approvals, and revisions stay synced.</p>
-          <button class="btn btn-tonal" onclick="setUiMode('agent')">✦ Switch to Agent Q&amp;A</button>
+          <div class="side-title"><span id="lblPreferQa">Prefer Q&amp;A?</span></div>
+          <p id="lblPreferQaDesc" style="margin:0;font-size:12px;color:var(--sf-text-muted);">Switch back to Agent Q&amp;A anytime—all signals, approvals, and revisions stay synced.</p>
+          <button id="btnBackAgent" class="btn btn-tonal" onclick="setUiMode('agent')">✦ Switch to Agent Q&amp;A</button>
         </div>
       </aside>
 
@@ -922,7 +927,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
         <div class="agent-header">
           <div class="agent-header-title">
             <span class="spark-dot"></span>
-            <span>SpecForge PM &amp; Architect Agent</span>
+            <span id="lblAgentTitle">SpecForge PM &amp; Architect Agent</span>
           </div>
           <span class="status-pill pill-neutral" id="agentStatus">Ready</span>
         </div>
@@ -957,25 +962,25 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
     <div class="modal" style="max-width:820px;" role="dialog" aria-modal="true" aria-label="LLM Model &amp; API Settings">
       <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--sf-border);padding-bottom:12px;">
         <div>
-          <h3 style="margin:0;font-size:17px;">Model &amp; API Settings</h3>
-          <p style="margin:2px 0 0;font-size:12px;color:var(--sf-text-muted);">Supports all 9 LLM API wire formats, custom proxies, and local runners. Runtime API keys stay in memory and are never written to Git.</p>
+          <h3 id="lblModelModalTitle" style="margin:0;font-size:17px;">Model &amp; API Settings</h3>
+          <p id="lblModelModalSub" style="margin:2px 0 0;font-size:12px;color:var(--sf-text-muted);">Supports all 9 LLM API wire formats, custom proxies, and local runners. Runtime API keys stay in memory and are never written to Git.</p>
         </div>
-        <button class="btn btn-outlined" onclick="closeModelSettings()">Close</button>
+        <button id="btnModelClose" class="btn btn-outlined" onclick="closeModelSettings()">Close</button>
       </div>
 
       <div class="modal-scroll">
         <div class="form-field">
-          <label>Quick Provider Presets (16)</label>
+          <label id="lblPresets">Quick Provider Presets (16)</label>
           <div id="presetGrid" class="preset-grid"></div>
         </div>
 
         <div class="grid-2">
           <div class="form-field">
-            <label for="cfgApiFormat">API Wire Format (9 Protocols)</label>
+            <label id="lblApiFormat" for="cfgApiFormat">API Wire Format (9 Protocols)</label>
             <select id="cfgApiFormat" class="field-input" onchange="onApiFormatChange()"></select>
           </div>
           <div class="form-field">
-            <label for="cfgModel">Model ID</label>
+            <label id="lblModelId" for="cfgModel">Model ID</label>
             <input id="cfgModel" class="field-input" type="text" placeholder="e.g. gemini-2.5-pro, gpt-4o, deepseek-chat" />
           </div>
         </div>
@@ -985,22 +990,22 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
 
         <div class="grid-2">
           <div class="form-field">
-            <label for="cfgBaseUrl">Base URL (editable for proxies / gateways)</label>
+            <label id="lblBaseUrl" for="cfgBaseUrl">Base URL (editable for proxies / gateways)</label>
             <input id="cfgBaseUrl" class="field-input" type="text" placeholder="https://api.openai.com/v1" />
           </div>
           <div class="form-field">
-            <label for="cfgApiKey">API Key / Token (runtime memory only)</label>
+            <label id="lblApiKey" for="cfgApiKey">API Key / Token (runtime memory only)</label>
             <input id="cfgApiKey" class="field-input" type="password" placeholder="Leave blank to use Env Var or existing key" />
           </div>
         </div>
 
         <div class="grid-2">
           <div class="form-field">
-            <label for="cfgApiKeyEnv">Fallback Env Var Name</label>
+            <label id="lblApiKeyEnv" for="cfgApiKeyEnv">Fallback Env Var Name</label>
             <input id="cfgApiKeyEnv" class="field-input" type="text" placeholder="e.g. OPENAI_API_KEY" />
           </div>
           <div class="form-field">
-            <label for="cfgTemp">Temperature: <span id="cfgTempVal" style="font-family:var(--sf-font-mono);color:var(--sf-primary);">0.2</span></label>
+            <label for="cfgTemp"><span id="lblTemp">Temperature</span>: <span id="cfgTempVal" style="font-family:var(--sf-font-mono);color:var(--sf-primary);">0.2</span></label>
             <input id="cfgTemp" type="range" min="0" max="1" step="0.05" value="0.2" oninput="document.getElementById('cfgTempVal').textContent=this.value" />
           </div>
         </div>
@@ -1083,8 +1088,8 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--sf-border);padding-top:12px;">
         <button id="testConnBtn" class="btn btn-outlined" onclick="testModelConnection()">⚡ Test Connection</button>
         <div style="display:flex;gap:8px;">
-          <button class="btn btn-outlined" onclick="closeModelSettings()">Cancel</button>
-          <button class="btn btn-primary" onclick="saveModelSettings()">Save &amp; Apply</button>
+          <button id="btnModelCancel" class="btn btn-outlined" onclick="closeModelSettings()">Cancel</button>
+          <button id="btnModelSave" class="btn btn-primary" onclick="saveModelSettings()">Save &amp; Apply</button>
         </div>
       </div>
     </div>
@@ -1095,10 +1100,10 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
     <div class="modal" role="dialog" aria-modal="true" aria-label="Export Coding-Agent Handoff">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <div>
-          <h3 style="margin:0;font-size:16px;">Coding-Agent Handoff &amp; GitHub Export</h3>
-          <p style="margin:2px 0 0;font-size:12px;color:var(--sf-text-muted);">Generated live from your approved SDD and Tasks</p>
+          <h3 id="lblExportTitle" style="margin:0;font-size:16px;">Coding-Agent Handoff &amp; GitHub Export</h3>
+          <p id="lblExportSub" style="margin:2px 0 0;font-size:12px;color:var(--sf-text-muted);">Generated live from your approved SDD and Tasks</p>
         </div>
-        <button class="btn btn-outlined" onclick="closeExportModal()">Close</button>
+        <button id="btnExportClose" class="btn btn-outlined" onclick="closeExportModal()">Close</button>
       </div>
       <div style="display:flex;gap:8px;">
         <button id="expBtnHandoff" class="btn btn-tonal" onclick="switchExportMode('handoff')">CODING_AGENT_HANDOFF.md</button>
@@ -1151,6 +1156,11 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
     };
 
     let uiMode = 'agent';
+    let uiLang = 'en';
+    try {
+      const savedLang = window.localStorage && window.localStorage.getItem('specforge_lang');
+      if (savedLang === 'zh' || savedLang === 'en') uiLang = savedLang;
+    } catch (_) {}
     let selectedReqId = null;
     let editingKey = null;
     let activePresetId = 'mock';
@@ -1158,15 +1168,226 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
     let exportMode = 'handoff';
     let isBusy = false;
 
+    const I18N = {
+      en: {
+        modeAgent: 'Agent Q&A',
+        modeDashboard: 'Dashboard',
+        exportPack: 'Export Pack',
+        loadDemo: 'Load Demo',
+        agentTitle: 'SpecForge PM & Architect Agent',
+        ready: 'Ready',
+        thinking: 'Running agent tools...',
+        send: 'Send',
+        chatPlaceholder: "Describe a product idea, paste customer notes, answer Q&A, or say 'Approve'...",
+        mobChat: 'Q&A Agent',
+        mobCanvas: 'Live Spec Canvas',
+        pipelineStages: 'Pipeline Stages',
+        coverageHealth: 'Coverage Health',
+        matrix: 'Matrix',
+        preferQa: 'Prefer Q&A?',
+        preferQaDesc: 'Switch back to Agent Q&A anytime—all signals, approvals, and revisions stay synced.',
+        backToAgent: '✦ Switch to Agent Q&A',
+        subAgent: ' · Agent Q&A Mode + Live Co-Editable M3 Canvas',
+        subDash: ' · Classic Dashboard Mode (Synced with Agent)',
+        tracePending: '● Traceability Pending',
+        tracePass: '● Traceability: 100% PASS',
+        traceErr: '● Traceability: ',
+        tabSignals: 'Signals',
+        tabDiscovery: 'Insights',
+        tabRequirements: 'Requirements',
+        tabGrill: 'Grill-Stack',
+        tabPrd: 'PRD',
+        tabSdd: 'SDD',
+        tabTasks: 'Tasks',
+        tabTraceability: 'Traceability',
+        edit: '✎ Edit',
+        save: 'Save',
+        saveSync: 'Save & Sync',
+        cancel: 'Cancel',
+        copy: 'Copy',
+        copied: 'Copied!',
+        close: 'Close',
+        modelTitle: 'Model & API Settings',
+        modelSub: 'Supports all 9 LLM API wire formats, custom proxies, and local runners. Runtime API keys stay in memory and are never written to Git.',
+        presets: 'Quick Provider Presets (16)',
+        apiFormat: 'API Wire Format (9 Protocols)',
+        modelId: 'Model ID',
+        baseUrl: 'Base URL (editable for proxies / gateways)',
+        apiKey: 'API Key / Token (runtime memory only)',
+        apiKeyEnv: 'Fallback Env Var Name',
+        temp: 'Temperature',
+        testConn: '⚡ Test Connection',
+        testing: 'Testing...',
+        saveApply: 'Save & Apply',
+        exportTitle: 'Coding-Agent Handoff & GitHub Export',
+        exportSub: 'Generated live from your approved SDD and Tasks',
+        copyClip: 'Copy to Clipboard',
+        grillLockTitle: '🔒 Grill-Stack Frontier (PRD Draft Locked)',
+        qaTitle: 'Clarifying Q&A before ',
+        recommended: 'Recommended:',
+        alternative: 'Alternative:',
+        acceptRec: '✓ Accept Recommended',
+        useAlt: 'Use Alternative',
+        deferV2: 'Defer to v2',
+        saveCustom: 'Save Custom',
+        hitlGate: 'HITL Approval Gate',
+        redTeam: 'Red-Team Critique Board',
+        approveContinue: '✓ Approve & Continue',
+        reqRevision: '↻ Request Revision',
+        workspaceActions: 'Workspace Actions',
+        grillControls: 'Grill-Stack Controls',
+        readyForDev: 'Ready-for-Dev Score',
+        addSignal: 'Add Customer Signal',
+        ingestSignal: '+ Ingest Signal',
+        approvedWord: 'approved',
+      },
+      zh: {
+        modeAgent: '智能体问答',
+        modeDashboard: '经典看板',
+        exportPack: '导出交付包',
+        loadDemo: '加载演示',
+        agentTitle: 'SpecForge 产品与架构智能体',
+        ready: '就绪',
+        thinking: '正在执行智能体工具...',
+        send: '发送',
+        chatPlaceholder: '输入产品想法、粘贴客户访谈记录、回答追问，或输入 "Approve" 继续...',
+        mobChat: '智能体问答',
+        mobCanvas: '实时规格画布',
+        pipelineStages: '流水线阶段',
+        coverageHealth: '覆盖率健康度',
+        matrix: '追踪矩阵',
+        preferQa: '更喜欢对话？',
+        preferQaDesc: '可随时切回智能体问答模式，所有信号、审批与修改记录实时同步。',
+        backToAgent: '✦ 切换到智能体问答',
+        subAgent: ' · 智能体问答模式 + 实时可编辑 M3 画布',
+        subDash: ' · 经典看板模式（与智能体实时同步）',
+        tracePending: '● 追踪校验待生成',
+        tracePass: '● 全链路追踪: 100% 通过',
+        traceErr: '● 追踪异常: ',
+        tabSignals: '客户信号',
+        tabDiscovery: '需求洞察',
+        tabRequirements: '产品需求',
+        tabGrill: '深度追问',
+        tabPrd: 'PRD 文档',
+        tabSdd: 'SDD 设计',
+        tabTasks: '开发任务',
+        tabTraceability: '全链路追踪',
+        edit: '✎ 编辑',
+        save: '保存',
+        saveSync: '保存并同步',
+        cancel: '取消',
+        copy: '复制',
+        copied: '已复制!',
+        close: '关闭',
+        modelTitle: '模型与 API 设置',
+        modelSub: '支持全部 9 种主流 LLM API 协议、自定义中转网关与本地模型。运行时密钥仅保存在内存中，不会写入 Git。',
+        presets: '快速厂商预设 (16)',
+        apiFormat: 'API 通信协议格式 (9 种)',
+        modelId: '模型 ID',
+        baseUrl: '接口地址 Base URL（支持自定义代理/网关）',
+        apiKey: 'API Key / 令牌（仅运行时内存保存）',
+        apiKeyEnv: '备用环境变量名',
+        temp: '采样温度 Temperature',
+        testConn: '⚡ 测试连通性',
+        testing: '测试中...',
+        saveApply: '保存并应用',
+        exportTitle: '编程智能体交付包 & GitHub Issues 导出',
+        exportSub: '基于已审批的 SDD 与开发任务实时生成',
+        copyClip: '复制到剪贴板',
+        grillLockTitle: '🔒 Grill-Stack 决策前沿（PRD 草稿已锁定）',
+        qaTitle: '澄清问答 · 阶段: ',
+        recommended: '推荐方案：',
+        alternative: '备选方案：',
+        acceptRec: '✓ 采纳推荐方案',
+        useAlt: '使用备选方案',
+        deferV2: '延后至 v2',
+        saveCustom: '保存自定义决策',
+        hitlGate: '人工审批门禁 (HITL)',
+        redTeam: '红队评审委员会',
+        approveContinue: '✓ 批准并继续',
+        reqRevision: '↻ 提交反馈并修订',
+        workspaceActions: '工作区快捷操作',
+        grillControls: 'Grill-Stack 控制',
+        readyForDev: '开发就绪度评分',
+        addSignal: '新增客户反馈信号',
+        ingestSignal: '+ 录入信号',
+        approvedWord: '已审批',
+      },
+    };
+
+    function t(key) {
+      return (I18N[uiLang] && I18N[uiLang][key]) || I18N.en[key] || key;
+    }
+
+    function setUiLang(lang) {
+      uiLang = lang === 'zh' ? 'zh' : 'en';
+      try {
+        window.localStorage && window.localStorage.setItem('specforge_lang', uiLang);
+      } catch (_) {}
+      applyStaticI18n();
+      renderAll();
+    }
+
+    function applyStaticI18n() {
+      const bEn = document.getElementById('langBtnEn');
+      const bZh = document.getElementById('langBtnZh');
+      if (bEn) bEn.className = 'mode-btn ' + (uiLang === 'en' ? 'active' : '');
+      if (bZh) bZh.className = 'mode-btn ' + (uiLang === 'zh' ? 'active' : '');
+      document.documentElement.lang = uiLang === 'zh' ? 'zh-CN' : 'en';
+
+      const setTxt = (id, key) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = t(key);
+      };
+      setTxt('lblModeAgent', 'modeAgent');
+      setTxt('lblModeDashboard', 'modeDashboard');
+      setTxt('btnTopExport', 'exportPack');
+      setTxt('btnTopDemo', 'loadDemo');
+      setTxt('lblAgentTitle', 'agentTitle');
+      setTxt('sendBtn', 'send');
+      setTxt('mobBtnChat', 'mobChat');
+      setTxt('mobBtnCanvas', 'mobCanvas');
+      setTxt('lblPipelineStages', 'pipelineStages');
+      setTxt('lblCoverageHealth', 'coverageHealth');
+      setTxt('btnCovMatrix', 'matrix');
+      setTxt('lblPreferQa', 'preferQa');
+      setTxt('lblPreferQaDesc', 'preferQaDesc');
+      setTxt('btnBackAgent', 'backToAgent');
+      setTxt('lblModelModalTitle', 'modelTitle');
+      setTxt('lblModelModalSub', 'modelSub');
+      setTxt('btnModelClose', 'close');
+      setTxt('lblPresets', 'presets');
+      setTxt('lblApiFormat', 'apiFormat');
+      setTxt('lblModelId', 'modelId');
+      setTxt('lblBaseUrl', 'baseUrl');
+      setTxt('lblApiKey', 'apiKey');
+      setTxt('lblApiKeyEnv', 'apiKeyEnv');
+      setTxt('lblTemp', 'temp');
+      setTxt('testConnBtn', 'testConn');
+      setTxt('btnModelCancel', 'cancel');
+      setTxt('btnModelSave', 'saveApply');
+      setTxt('lblExportTitle', 'exportTitle');
+      setTxt('lblExportSub', 'exportSub');
+      setTxt('btnExportClose', 'close');
+      setTxt('copyExportBtn', 'copyClip');
+
+      const inp = document.getElementById('chatInput');
+      if (inp) inp.placeholder = t('chatPlaceholder');
+      if (!isBusy) {
+        const st = document.getElementById('agentStatus');
+        if (st) st.textContent = t('ready');
+      }
+    }
+
     const RAIL_TABS = [
-      { id: 'signals', label: 'Signals' },
-      { id: 'discovery', label: 'Insights' },
-      { id: 'requirements', label: 'Requirements' },
-      { id: 'grill', label: 'Grill-Stack' },
-      { id: 'prd', label: 'PRD' },
-      { id: 'sdd', label: 'SDD' },
-      { id: 'tasks', label: 'Tasks' },
-      { id: 'traceability', label: 'Traceability' },
+      { id: 'signals', key: 'tabSignals' },
+      { id: 'discovery', key: 'tabDiscovery' },
+      { id: 'requirements', key: 'tabRequirements' },
+      { id: 'grill', key: 'tabGrill' },
+      { id: 'prd', key: 'tabPrd' },
+      { id: 'sdd', key: 'tabSdd' },
+      { id: 'tasks', key: 'tabTasks' },
+      { id: 'traceability', key: 'tabTraceability' },
     ];
 
     function esc(str) {
@@ -1207,7 +1428,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       isBusy = busy;
       document.getElementById('sendBtn').disabled = busy;
       const badge = document.getElementById('agentStatus');
-      badge.textContent = label || (busy ? 'Thinking...' : 'Ready');
+      badge.textContent = label || (busy ? t('thinking') : t('ready'));
       badge.className = 'status-pill ' + (busy ? 'pill-primary' : 'pill-neutral');
     }
 
@@ -1268,7 +1489,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           const res = await fetch('/api/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: text }),
+            body: JSON.stringify({ message: text, language: uiLang }),
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Chat request failed');
@@ -1665,7 +1886,8 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           const qaHtml =
             m.pendingQuestions && m.pendingQuestions.questions.length
               ? '<div class="qa-card">' +
-                '<div class="qa-card-title">Clarifying Q&amp;A before ' +
+                '<div class="qa-card-title">' +
+                esc(t('qaTitle')) +
                 esc(m.pendingQuestions.stage.toUpperCase()) +
                 '</div>' +
                 m.pendingQuestions.questions
@@ -1675,7 +1897,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
                       esc(q.id) +
                       ':</strong> ' +
                       esc(q.question) +
-                      '<div style="color:var(--sf-text-muted);font-size:11.5px;margin-top:3px;">Default: ' +
+                      '<div style="color:var(--sf-text-muted);font-size:11.5px;margin-top:3px;">' + esc(t('recommended')) + ' ' +
                       esc(q.defaultAssumption) +
                       '</div></div>',
                   )
@@ -1686,7 +1908,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           const grillHtml =
             m.activeGrillFrontier && m.activeGrillFrontier.length
               ? '<div class="qa-card" style="border-color:#0B57D0;">' +
-                '<div class="qa-card-title">🔒 Grill-Stack Frontier (PRD Draft Locked)</div>' +
+                '<div class="qa-card-title">' + esc(t('grillLockTitle')) + '</div>' +
                 m.activeGrillFrontier
                   .map(
                     (n) =>
@@ -1696,8 +1918,8 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
                       '<span style="font-size:11px;color:var(--sf-primary);font-weight:500;">' + esc(n.principle) + '</span>' +
                       '</div>' +
                       '<div style="font-weight:500;">' + esc(n.question) + '</div>' +
-                      '<div style="color:var(--sf-success);font-size:11.5px;margin-top:4px;"><strong>Recommended:</strong> ' + esc(n.recommendedOption) + '</div>' +
-                      '<div style="color:var(--sf-text-muted);font-size:11.5px;margin-top:2px;"><strong>Alternative:</strong> ' + esc(n.alternativeOption) + '</div>' +
+                      '<div style="color:var(--sf-success);font-size:11.5px;margin-top:4px;"><strong>' + esc(t('recommended')) + '</strong> ' + esc(n.recommendedOption) + '</div>' +
+                      '<div style="color:var(--sf-text-muted);font-size:11.5px;margin-top:2px;"><strong>' + esc(t('alternative')) + '</strong> ' + esc(n.alternativeOption) + '</div>' +
                       '</div>',
                   )
                   .join('') +
@@ -1749,30 +1971,30 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
     function renderRail() {
       const rail = document.getElementById('stageRail');
       const st = session.state.stageStatuses;
-      rail.innerHTML = RAIL_TABS.map((t) => {
-        const active = session.activeView === t.id ? 'active' : '';
+      rail.innerHTML = RAIL_TABS.map((tab) => {
+        const active = session.activeView === tab.id ? 'active' : '';
         let dotClass = '';
-        if (t.id === 'signals') {
+        if (tab.id === 'signals') {
           dotClass = session.state.signals.length > 0 ? 'approved' : '';
-        } else if (t.id === 'grill') {
+        } else if (tab.id === 'grill') {
           const g = session.state.grill;
           dotClass = g ? (g.draftLocked ? 'draft' : 'approved') : '';
-        } else if (t.id === 'traceability') {
+        } else if (tab.id === 'traceability') {
           dotClass = session.traceability.matrix.length > 0 && session.traceability.passed ? 'approved' : '';
         } else {
-          dotClass = st[t.id] === 'approved' ? 'approved' : st[t.id] === 'in-progress' ? 'draft' : '';
+          dotClass = st[tab.id] === 'approved' ? 'approved' : st[tab.id] === 'in-progress' ? 'draft' : '';
         }
         return (
           '<button class="stage-pill ' +
           active +
           '" onclick="setCanvasTab(\\'' +
-          t.id +
+          tab.id +
           '\\')">' +
           '<span class="stage-dot ' +
           dotClass +
           '"></span>' +
           '<span>' +
-          esc(t.label) +
+          esc(t(tab.key)) +
           '</span>' +
           '</button>'
         );
@@ -1782,13 +2004,13 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       const hasMatrix = session.traceability.matrix.length > 0;
       if (!hasMatrix) {
         tb.className = 'status-pill pill-neutral';
-        tb.textContent = '● Traceability Pending';
+        tb.textContent = t('tracePending');
       } else if (session.traceability.passed) {
         tb.className = 'status-pill pill-success';
-        tb.textContent = '● Traceability: 100% PASS';
+        tb.textContent = t('tracePass');
       } else {
         tb.className = 'status-pill pill-error';
-        tb.textContent = '● Traceability: ' + session.traceability.errors.length + ' Error(s)';
+        tb.textContent = t('traceErr') + session.traceability.errors.length;
       }
     }
 
@@ -1849,13 +2071,13 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       if (view === 'signals') {
         const ingestFormHtml =
           uiMode === 'dashboard'
-            ? '<div class="m3-card"><strong style="font-size:13px;">Add Customer Signal</strong>' +
+            ? '<div class="m3-card"><strong style="font-size:13px;">' + esc(t('addSignal')) + '</strong>' +
               '<div class="grid-2">' +
-              '<input id="dashSigAuthor" class="field-input" type="text" placeholder="Customer name (e.g. Jordan Lee)" />' +
-              '<input id="dashSigSegment" class="field-input" type="text" placeholder="Role / Segment (e.g. Staff Eng)" />' +
+              '<input id="dashSigAuthor" class="field-input" type="text" placeholder="Customer name / 客户姓名" />' +
+              '<input id="dashSigSegment" class="field-input" type="text" placeholder="Role / 角色细分" />' +
               '</div>' +
-              '<textarea id="dashSigQuote" class="field-textarea" rows="2" placeholder="Paste customer quote, interview note, or support ticket..."></textarea>' +
-              '<div><button class="btn btn-primary" onclick="submitDashboardSignal()">+ Ingest Signal</button></div></div>'
+              '<textarea id="dashSigQuote" class="field-textarea" rows="2" placeholder="Paste customer quote or note / 粘贴客户反馈或访谈记录..."></textarea>' +
+              '<div><button class="btn btn-primary" onclick="submitDashboardSignal()">' + esc(t('ingestSignal')) + '</button></div></div>'
             : '';
 
         if (!s.signals.length) {
@@ -1902,7 +2124,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
                 esc(sig.segment || sig.sourceType) +
                 '</span></div><div style="display:flex;align-items:center;gap:8px;"><span style="font-size:11.5px;font-family:var(--sf-font-mono);color:var(--sf-text-subtle);">' +
                 esc(sig.sourceFile) +
-                '</span><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'' + esc(key) + '\\')">✎ Edit</button></div></div><div style="font-size:13px;">"' +
+                '</span><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'' + esc(key) + '\\')">' + esc(t('edit')) + '</button></div></div><div style="font-size:13px;">"' +
                 esc(sig.content) +
                 '"</div></div>'
               );
@@ -1959,7 +2181,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
                 esc(ins.severity) +
                 ' · ' +
                 Math.round(ins.confidence * 100) +
-                '%</span><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'' + esc(key) + '\\')">✎ Edit</button></div></div><div style="font-size:13px;color:var(--sf-text-muted);"><strong>JTBD:</strong> ' +
+                '%</span><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'' + esc(key) + '\\')">' + esc(t('edit')) + '</button></div></div><div style="font-size:13px;color:var(--sf-text-muted);"><strong>JTBD:</strong> ' +
                 esc(ins.jobToBeDone) +
                 '</div><div style="font-size:12.5px;border-left:3px solid var(--sf-primary);padding-left:10px;color:var(--sf-text-muted);font-style:italic;">' +
                 esc(ins.evidenceQuotes[0] || '') +
@@ -2023,7 +2245,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
                 esc(r.priority) +
                 '</span></td><td><strong>' +
                 esc(r.rice.score) +
-                '</strong></td><td><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'' + esc(key) + '\\')">✎ Edit</button></td></tr>'
+                '</strong></td><td><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'' + esc(key) + '\\')">' + esc(t('edit')) + '</button></td></tr>'
               );
             })
             .join('') +
@@ -2098,13 +2320,13 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
               const actionsHtml = isFrontier
                 ? '<div style="display:flex;flex-direction:column;gap:8px;padding-top:4px;">' +
                   '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
-                  '<button class="btn btn-primary" onclick="answerGrillNode(\\'' + esc(d.id) + '\\', \\'recommended\\')">✓ Accept Recommended</button>' +
-                  '<button class="btn btn-outlined" onclick="answerGrillNode(\\'' + esc(d.id) + '\\', \\'alternative\\')">Use Alternative</button>' +
-                  '<button class="btn btn-outlined" onclick="answerGrillNode(\\'' + esc(d.id) + '\\', \\'defer\\')">Defer to v2</button>' +
+                  '<button class="btn btn-primary" onclick="answerGrillNode(\\'' + esc(d.id) + '\\', \\'recommended\\')">' + esc(t('acceptRec')) + '</button>' +
+                  '<button class="btn btn-outlined" onclick="answerGrillNode(\\'' + esc(d.id) + '\\', \\'alternative\\')">' + esc(t('useAlt')) + '</button>' +
+                  '<button class="btn btn-outlined" onclick="answerGrillNode(\\'' + esc(d.id) + '\\', \\'defer\\')">' + esc(t('deferV2')) + '</button>' +
                   '</div>' +
                   '<div style="display:flex;gap:8px;">' +
-                  '<input id="grill-custom-' + esc(d.id) + '" class="field-input" type="text" placeholder="Or type your own custom decision for ' + esc(d.id) + '..." />' +
-                  '<button class="btn btn-tonal" style="flex-shrink:0;" onclick="submitCustomGrillAnswer(\\'' + esc(d.id) + '\\')">Save Custom</button>' +
+                  '<input id="grill-custom-' + esc(d.id) + '" class="field-input" type="text" placeholder="' + esc(d.id) + '..." />' +
+                  '<button class="btn btn-tonal" style="flex-shrink:0;" onclick="submitCustomGrillAnswer(\\'' + esc(d.id) + '\\')">' + esc(t('saveCustom')) + '</button>' +
                   '</div></div>'
                 : '';
 
@@ -2174,7 +2396,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
               '<button class="btn btn-primary" onclick="saveInlineEdit(\\'prd\\', \\'main\\')">Save &amp; Sync</button>' +
               '<button class="btn btn-outlined" onclick="cancelInlineEdit()">Cancel</button>' +
               '</div></div>'
-            : '<div class="m3-card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:13px;">Executive Summary</strong><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'prd:main\\')">✎ Edit</button></div><div style="font-size:13px;color:var(--sf-text-muted);">' +
+            : '<div class="m3-card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:13px;">Executive Summary</strong><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'prd:main\\')">' + esc(t('edit')) + '</button></div><div style="font-size:13px;color:var(--sf-text-muted);">' +
               esc(s.prd.executiveSummary) +
               '</div></div>';
 
@@ -2254,7 +2476,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
               '<button class="btn btn-primary" onclick="saveInlineEdit(\\'sdd\\', \\'main\\')">Save &amp; Sync</button>' +
               '<button class="btn btn-outlined" onclick="cancelInlineEdit()">Cancel</button>' +
               '</div></div>'
-            : '<div class="m3-card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:13px;">System Overview</strong><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'sdd:main\\')">✎ Edit</button></div><div style="font-size:13px;color:var(--sf-text-muted);">' +
+            : '<div class="m3-card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:13px;">System Overview</strong><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'sdd:main\\')">' + esc(t('edit')) + '</button></div><div style="font-size:13px;color:var(--sf-text-muted);">' +
               esc(s.sdd.systemOverview) +
               '</div></div>';
 
@@ -2366,7 +2588,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
                 esc(t.category) +
                 ' · ' +
                 esc(t.effort) +
-                '</span><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'' + esc(key) + '\\')">✎ Edit</button></div></div><div style="font-size:12px;font-family:var(--sf-font-mono);color:var(--sf-text-muted);">Depends: ' +
+                '</span><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'' + esc(key) + '\\')">' + esc(t('edit')) + '</button></div></div><div style="font-size:12px;font-family:var(--sf-font-mono);color:var(--sf-text-muted);">Depends: ' +
                 esc(t.dependsOn.join(', ') || 'None') +
                 ' · Reqs: ' +
                 esc(t.requirementIds.join(', ')) +
@@ -2582,7 +2804,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       const st = s.stageStatuses;
       const approvedCount = Object.values(st).filter((v) => v === 'approved').length;
       const progEl = document.getElementById('dashProgressCount');
-      if (progEl) progEl.textContent = approvedCount + '/5 approved';
+      if (progEl) progEl.textContent = approvedCount + '/5 ' + t('approvedWord');
 
       const stepper = document.getElementById('dashStepper');
       if (stepper) {
@@ -2594,14 +2816,14 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           : '—';
         const grillCls = g ? (g.draftLocked ? 'pill-warning' : 'pill-success') : 'pill-neutral';
         const items = [
-          { id: 'signals', label: '0. Signals', badge: String(s.signals.length), cls: 'pill-neutral' },
-          { id: 'discovery', label: '1. Insights', badge: st.discovery === 'approved' ? '✓' : st.discovery === 'in-progress' ? 'Gate' : '—', cls: st.discovery === 'approved' ? 'pill-success' : st.discovery === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
-          { id: 'requirements', label: '2. Requirements', badge: st.requirements === 'approved' ? '✓' : st.requirements === 'in-progress' ? 'Gate' : '—', cls: st.requirements === 'approved' ? 'pill-success' : st.requirements === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
-          { id: 'grill', label: '2b. Grill-Stack', badge: grillBadge, cls: grillCls },
-          { id: 'prd', label: '3. PRD', badge: st.prd === 'approved' ? '✓' : st.prd === 'in-progress' ? 'Gate' : '—', cls: st.prd === 'approved' ? 'pill-success' : st.prd === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
-          { id: 'sdd', label: '4. SDD', badge: st.sdd === 'approved' ? '✓' : st.sdd === 'in-progress' ? 'Gate' : '—', cls: st.sdd === 'approved' ? 'pill-success' : st.sdd === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
-          { id: 'tasks', label: '5. Tasks', badge: st.tasks === 'approved' ? '✓' : st.tasks === 'in-progress' ? 'Gate' : '—', cls: st.tasks === 'approved' ? 'pill-success' : st.tasks === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
-          { id: 'traceability', label: 'Traceability Matrix', badge: session.traceability.matrix.length ? (session.traceability.passed ? 'PASS' : 'ERR') : '—', cls: session.traceability.matrix.length ? (session.traceability.passed ? 'pill-success' : 'pill-error') : 'pill-neutral' },
+          { id: 'signals', label: '0. ' + t('tabSignals'), badge: String(s.signals.length), cls: 'pill-neutral' },
+          { id: 'discovery', label: '1. ' + t('tabDiscovery'), badge: st.discovery === 'approved' ? '✓' : st.discovery === 'in-progress' ? 'Gate' : '—', cls: st.discovery === 'approved' ? 'pill-success' : st.discovery === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
+          { id: 'requirements', label: '2. ' + t('tabRequirements'), badge: st.requirements === 'approved' ? '✓' : st.requirements === 'in-progress' ? 'Gate' : '—', cls: st.requirements === 'approved' ? 'pill-success' : st.requirements === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
+          { id: 'grill', label: '2b. ' + t('tabGrill'), badge: grillBadge, cls: grillCls },
+          { id: 'prd', label: '3. ' + t('tabPrd'), badge: st.prd === 'approved' ? '✓' : st.prd === 'in-progress' ? 'Gate' : '—', cls: st.prd === 'approved' ? 'pill-success' : st.prd === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
+          { id: 'sdd', label: '4. ' + t('tabSdd'), badge: st.sdd === 'approved' ? '✓' : st.sdd === 'in-progress' ? 'Gate' : '—', cls: st.sdd === 'approved' ? 'pill-success' : st.sdd === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
+          { id: 'tasks', label: '5. ' + t('tabTasks'), badge: st.tasks === 'approved' ? '✓' : st.tasks === 'in-progress' ? 'Gate' : '—', cls: st.tasks === 'approved' ? 'pill-success' : st.tasks === 'in-progress' ? 'pill-warning' : 'pill-neutral' },
+          { id: 'traceability', label: t('tabTraceability'), badge: session.traceability.matrix.length ? (session.traceability.passed ? 'PASS' : 'ERR') : '—', cls: session.traceability.matrix.length ? (session.traceability.passed ? 'pill-success' : 'pill-error') : 'pill-neutral' },
         ];
         stepper.innerHTML = items
           .map(
@@ -2655,7 +2877,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       if (view === 'grill') {
         const g = s.grill;
         hitl.innerHTML =
-          '<div class="side-title"><span>Grill-Stack Controls</span><span class="status-pill ' +
+          '<div class="side-title"><span>' + esc(t('grillControls')) + '</span><span class="status-pill ' +
           (g ? (g.draftLocked ? 'pill-warning' : 'pill-success') : 'pill-neutral') +
           '" style="padding:2px 8px;font-size:11px;">' +
           (g ? (g.draftLocked ? '🔒 Locked' : '🔓 Unlocked') : 'Not Started') +
@@ -2667,7 +2889,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
 
         const audit = session.unslop;
         critic.innerHTML =
-          '<div class="side-title"><span>Ready-for-Dev Score</span><span class="status-pill ' +
+          '<div class="side-title"><span>' + esc(t('readyForDev')) + '</span><span class="status-pill ' +
           (audit && audit.readyForDev ? 'pill-success' : 'pill-warning') +
           '" style="padding:2px 8px;font-size:11px;">' +
           esc(audit ? audit.score : 0) +
@@ -2678,7 +2900,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
 
       if (view === 'signals' || view === 'traceability') {
         hitl.innerHTML =
-          '<div class="side-title"><span>Workspace Actions</span></div>' +
+          '<div class="side-title"><span>' + esc(t('workspaceActions')) + '</span></div>' +
           '<p style="margin:0;font-size:12.5px;color:var(--sf-text-muted);">' +
           (view === 'signals'
             ? 'Ingest customer quotes on the left or run Customer Discovery directly.'
@@ -2706,7 +2928,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       const pillTxt = stageStatus === 'approved' ? '✓ Approved' : hasArtifact ? '⏸ Awaiting Review' : '○ Not Drafted';
 
       hitl.innerHTML =
-        '<div class="side-title"><span>HITL Approval Gate</span><span class="status-pill ' +
+        '<div class="side-title"><span>' + esc(t('hitlGate')) + '</span><span class="status-pill ' +
         pillCls +
         '" style="padding:2px 8px;font-size:11px;">' +
         pillTxt +
@@ -2718,10 +2940,10 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
             '<textarea id="dashFeedbackInput" class="field-textarea" rows="3" placeholder="Optional PM feedback (e.g., Add Slack /focus command fallback)..."></textarea>' +
             '<button class="btn btn-primary" onclick="performDashboardAction({ type: \\'approve\\', stage: \\'' +
             esc(view) +
-            '\\' })">✓ Approve &amp; Continue</button>' +
+            '\\' })">' + esc(t('approveContinue')) + '</button>' +
             '<button class="btn btn-outlined" onclick="submitDashboardRevision(\\'' +
             esc(view) +
-            '\\')">↻ Request Revision</button>'
+            '\\')">' + esc(t('reqRevision')) + '</button>'
           : '<p style="margin:0;font-size:12.5px;color:var(--sf-text-muted);">This stage has not been generated yet.</p>' +
             '<button class="btn btn-primary" onclick="performDashboardAction({ type: \\'draft\\', stage: \\'' +
             esc(view) +
@@ -2731,7 +2953,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
 
       const rep = s.critiques && s.critiques[view];
       critic.innerHTML =
-        '<div class="side-title"><span>Red-Team Critique Board</span>' +
+        '<div class="side-title"><span>' + esc(t('redTeam')) + '</span>' +
         (rep ? '<span class="status-pill pill-success" style="padding:2px 8px;font-size:11px;">' + esc(rep.overallScore) + '/10</span>' : '') +
         '</div>' +
         (rep && rep.findings.length
@@ -2753,12 +2975,10 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
     }
 
     function renderAll() {
+      applyStaticI18n();
       updateActiveModelBadge();
       document.getElementById('projectSubtitle').textContent =
-        session.state.projectName +
-        (uiMode === 'agent'
-          ? ' · Agent Q&A Mode + Live Co-Editable M3 Canvas'
-          : ' · Classic Dashboard Mode (Synced with Agent)');
+        session.state.projectName + (uiMode === 'agent' ? t('subAgent') : t('subDash'));
       renderChat();
       renderCanvas();
       renderDashboardChrome();

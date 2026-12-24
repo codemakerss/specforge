@@ -187,12 +187,16 @@ export class SpecForgeAgent {
     };
   }
 
-  async chat(userInput: string): Promise<AgentTurnResult> {
+  async chat(
+    userInput: string,
+    options?: { language?: 'en' | 'zh' },
+  ): Promise<AgentTurnResult> {
     await this.init();
     const trimmed = userInput.trim();
     if (!trimmed) {
       throw new Error('Message cannot be empty.');
     }
+    const language = options?.language === 'zh' ? 'zh' : 'en';
 
     const userMsg: AgentMessage = {
       id: `msg-${Date.now()}-u`,
@@ -227,7 +231,7 @@ export class SpecForgeAgent {
     if (apiFormat === 'mock') {
       assistantText = await this.handleMockConversation(trimmed, ctx);
     } else if (supportsAiSdkLanguageModel(this.config.llm)) {
-      assistantText = await this.handleAiSdkConversation(ctx);
+      assistantText = await this.handleAiSdkConversation(ctx, language);
     } else {
       // Native structured adapters (Azure OpenAI, Vertex AI, AWS Bedrock Converse, Ollama Native)
       assistantText = await this.handleMockConversation(trimmed, ctx);
@@ -403,16 +407,24 @@ export class SpecForgeAgent {
     };
   }
 
-  private async handleAiSdkConversation(ctx: ToolExecutionContext): Promise<string> {
+  private async handleAiSdkConversation(
+    ctx: ToolExecutionContext,
+    language: 'en' | 'zh' = 'en',
+  ): Promise<string> {
     const model = buildLanguageModel(this.config.llm);
     const tools = buildAiSdkTools(ctx);
+
+    const langDirective =
+      language === 'zh'
+        ? '\nRESPONSE LANGUAGE: Respond in clear, concise Simplified Chinese (简体中文), keeping stable artifact IDs (SIG-xxx, INS-xxx, REQ-xxx, DEC-xxx, COMP-xxx, ADR-xxx, API-xxx, MODEL-xxx, TASK-xxx) unchanged.'
+        : '\nRESPONSE LANGUAGE: Respond in clear, concise English.';
 
     const stateSummary = `CURRENT PIPELINE SNAPSHOT:
 - Project: ${this.config.projectName}
 - Signals ingested: ${this.state.signals.length}
 - Stage statuses: ${JSON.stringify(this.state.stageStatuses)}
 - Pending clarifying Q&A: ${this.pendingQuestions ? `${this.pendingQuestions.stage.toUpperCase()} (${this.pendingQuestions.questions.length} questions)` : 'none'}
-- Active canvas view: ${this.activeView}`;
+- Active canvas view: ${this.activeView}${langDirective}`;
 
     const coreMessages: CoreMessage[] = this.messages.slice(-14).map((m) => ({
       role: m.role,

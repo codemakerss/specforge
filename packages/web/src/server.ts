@@ -162,7 +162,8 @@ export function createWebRequestHandler(agent: SpecForgeAgent) {
           sendJson(res, 400, { error: 'Field "message" must be a non-empty string.' });
           return;
         }
-        const turn = await agent.chat(message);
+        const language = body.language === 'zh' ? 'zh' : 'en';
+        const turn = await agent.chat(message, { language });
         sendJson(res, 200, turn);
         return;
       }

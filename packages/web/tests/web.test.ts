@@ -50,6 +50,8 @@ describe('@specforge/web Agent Studio', () => {
       expect(html).toContain('SpecForge Agent Studio');
       expect(html).toContain('modeBtnAgent');
       expect(html).toContain('modeBtnDashboard');
+      expect(html).toContain('langBtnEn');
+      expect(html).toContain('langBtnZh');
       const match = html.match(/<script>([\s\S]*?)<\/script>/);
       expect(match?.[1]).toBeTruthy();
       expect(() => new Function(match![1]!)).not.toThrow();
