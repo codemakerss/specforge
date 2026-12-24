@@ -149,5 +149,38 @@ describe('@specforge/web Agent Studio', () => {
     expect(revRes.status).toBe(200);
     const afterRev = JSON.parse(revRes.body) as { state: { prd?: { executiveSummary: string } } };
     expect(afterRev.state.prd?.executiveSummary).toContain('Include Slack /focus slash command in M1');
+
+    // 6. Verify Model Settings endpoints (/api/providers & /api/provider/test) and Inline Canvas Editing
+    const catalogRes = await invokeHandler(handler, 'GET', '/api/providers');
+    expect(catalogRes.status).toBe(200);
+    const catalog = JSON.parse(catalogRes.body) as { formats: unknown[]; presets: unknown[] };
+    expect(catalog.formats).toHaveLength(9);
+    expect(catalog.presets.length).toBeGreaterThanOrEqual(16);
+
+    const testConnRes = await invokeHandler(handler, 'POST', '/api/provider/test', {
+      provider: 'mock',
+      apiFormat: 'mock',
+      model: 'specforge-demo-v1',
+    });
+    expect(testConnRes.status).toBe(200);
+    expect((JSON.parse(testConnRes.body) as { ok: boolean }).ok).toBe(true);
+
+    const inlineEditRes = await invokeHandler(handler, 'POST', '/api/action', {
+      type: 'edit_artifact',
+      edit: {
+        entity: 'requirement',
+        id: 'REQ-001',
+        title: 'Calendar-Synced Focus Shield (< 5s SLA)',
+        description: 'Sync Google Calendar focus blocks to Slack DND within 5 seconds p95.',
+        priority: 'must-have',
+      },
+    });
+    expect(inlineEditRes.status).toBe(200);
+    const edited = JSON.parse(inlineEditRes.body) as {
+      state: { requirements?: { requirements: Array<{ id: string; title: string }> } };
+    };
+    expect(edited.state.requirements?.requirements[0]?.title).toBe(
+      'Calendar-Synced Focus Shield (< 5s SLA)',
+    );
   });
 });

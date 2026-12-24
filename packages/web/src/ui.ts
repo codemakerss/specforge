@@ -1,9 +1,13 @@
+import { API_FORMAT_CATALOG, PROVIDER_PRESETS } from '@specforge/core';
+
 export interface RenderUiOptions {
   standaloneDemo?: boolean;
 }
 
 export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
   const isStandalone = Boolean(options.standaloneDemo);
+  const formatsJson = JSON.stringify(API_FORMAT_CATALOG).replace(/<\//g, '<\\/');
+  const presetsJson = JSON.stringify(PROVIDER_PRESETS).replace(/<\//g, '<\\/');
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -781,6 +785,53 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       margin: 0;
     }
 
+    .preset-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .preset-chip {
+      padding: 5px 10px;
+      border-radius: var(--sf-radius-pill);
+      border: 1px solid var(--sf-border);
+      background: var(--sf-surface-low);
+      color: var(--sf-text-muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .preset-chip:hover { border-color: var(--sf-primary); color: var(--sf-text); }
+    .preset-chip.active {
+      background: var(--sf-primary-container);
+      border-color: var(--sf-primary);
+      color: var(--sf-on-primary-container);
+      font-weight: 600;
+    }
+
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+    }
+    .form-field label {
+      font-weight: 600;
+      color: var(--sf-text-muted);
+      font-size: 11.5px;
+    }
+
+    .modal-scroll {
+      max-height: 78vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding-right: 4px;
+    }
+
     @media (max-width: 980px) {
       .mobile-switcher { display: flex; }
       .workspace,
@@ -823,16 +874,10 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           </button>
         </div>
 
-        <label class="chip-select">
-          <span>Model</span>
-          <select id="providerSelect" onchange="onProviderChange()">
-            <option value="mock|specforge-demo-v1" selected>Mock Demo (Zero-Key)</option>
-            <option value="google|gemini-2.5-pro">Google Gemini 2.5 Pro</option>
-            <option value="openai|gpt-4o">OpenAI GPT-4o</option>
-            <option value="anthropic|claude-3-7-sonnet-latest">Anthropic Claude 3.7 Sonnet</option>
-            <option value="openai-compatible|llama3.1">Ollama (llama3.1)</option>
-          </select>
-        </label>
+        <button id="modelSettingsBtn" class="btn btn-outlined" onclick="openModelSettings()" title="Configure LLM API Format, Base URL, Model &amp; Key">
+          <span>⚙</span>
+          <span id="activeModelLabel">mock · specforge-demo-v1</span>
+        </button>
 
         <button class="status-pill pill-success" style="border:none;cursor:pointer;" onclick="setCanvasTab('traceability')" id="traceBadge">
           ● Traceability Ready
@@ -907,6 +952,144 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
     </div>
   </div>
 
+  <!-- Model & API Settings Modal (All 9 LLM API Formats + 16 Presets) -->
+  <div id="modelModal" class="modal-backdrop" onclick="if (event.target === this) closeModelSettings()">
+    <div class="modal" style="max-width:820px;" role="dialog" aria-modal="true" aria-label="LLM Model &amp; API Settings">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--sf-border);padding-bottom:12px;">
+        <div>
+          <h3 style="margin:0;font-size:17px;">Model &amp; API Settings</h3>
+          <p style="margin:2px 0 0;font-size:12px;color:var(--sf-text-muted);">Supports all 9 LLM API wire formats, custom proxies, and local runners. Runtime API keys stay in memory and are never written to Git.</p>
+        </div>
+        <button class="btn btn-outlined" onclick="closeModelSettings()">Close</button>
+      </div>
+
+      <div class="modal-scroll">
+        <div class="form-field">
+          <label>Quick Provider Presets (16)</label>
+          <div id="presetGrid" class="preset-grid"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="cfgApiFormat">API Wire Format (9 Protocols)</label>
+            <select id="cfgApiFormat" class="field-input" onchange="onApiFormatChange()"></select>
+          </div>
+          <div class="form-field">
+            <label for="cfgModel">Model ID</label>
+            <input id="cfgModel" class="field-input" type="text" placeholder="e.g. gemini-2.5-pro, gpt-4o, deepseek-chat" />
+          </div>
+        </div>
+
+        <div id="formatMetaBox" class="m3-card" style="padding:10px 12px;gap:4px;font-size:12px;"></div>
+        <div id="suggestedModelsRow" class="preset-grid"></div>
+
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="cfgBaseUrl">Base URL (editable for proxies / gateways)</label>
+            <input id="cfgBaseUrl" class="field-input" type="text" placeholder="https://api.openai.com/v1" />
+          </div>
+          <div class="form-field">
+            <label for="cfgApiKey">API Key / Token (runtime memory only)</label>
+            <input id="cfgApiKey" class="field-input" type="password" placeholder="Leave blank to use Env Var or existing key" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="cfgApiKeyEnv">Fallback Env Var Name</label>
+            <input id="cfgApiKeyEnv" class="field-input" type="text" placeholder="e.g. OPENAI_API_KEY" />
+          </div>
+          <div class="form-field">
+            <label for="cfgTemp">Temperature: <span id="cfgTempVal" style="font-family:var(--sf-font-mono);color:var(--sf-primary);">0.2</span></label>
+            <input id="cfgTemp" type="range" min="0" max="1" step="0.05" value="0.2" oninput="document.getElementById('cfgTempVal').textContent=this.value" />
+          </div>
+        </div>
+
+        <!-- Format-Specific Enterprise / Local Fields -->
+        <div id="azureFields" class="m3-card" style="display:none;">
+          <strong style="font-size:12px;color:var(--sf-primary);">Azure OpenAI Settings</strong>
+          <div class="grid-2">
+            <div class="form-field">
+              <label for="cfgAzureDeployment">Deployment Name</label>
+              <input id="cfgAzureDeployment" class="field-input" type="text" placeholder="gpt-4o-prod" />
+            </div>
+            <div class="form-field">
+              <label for="cfgAzureApiVersion">API Version</label>
+              <input id="cfgAzureApiVersion" class="field-input" type="text" value="2024-10-21" />
+            </div>
+          </div>
+        </div>
+
+        <div id="vertexFields" class="m3-card" style="display:none;">
+          <strong style="font-size:12px;color:var(--sf-primary);">Google Vertex AI Settings</strong>
+          <div class="grid-2">
+            <div class="form-field">
+              <label for="cfgVertexProject">GCP Project ID</label>
+              <input id="cfgVertexProject" class="field-input" type="text" placeholder="my-gcp-project" />
+            </div>
+            <div class="form-field">
+              <label for="cfgVertexLocation">Location / Region</label>
+              <input id="cfgVertexLocation" class="field-input" type="text" value="us-central1" />
+            </div>
+          </div>
+        </div>
+
+        <div id="bedrockFields" class="m3-card" style="display:none;">
+          <strong style="font-size:12px;color:var(--sf-primary);">AWS Bedrock Converse Settings (Native SigV4)</strong>
+          <div class="grid-2">
+            <div class="form-field">
+              <label for="cfgBedrockRegion">AWS Region</label>
+              <input id="cfgBedrockRegion" class="field-input" type="text" value="us-east-1" />
+            </div>
+            <div class="form-field">
+              <label for="cfgBedrockAccessKey">AWS Access Key ID</label>
+              <input id="cfgBedrockAccessKey" class="field-input" type="text" placeholder="AKIA... (or AWS_ACCESS_KEY_ID env)" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="form-field">
+              <label for="cfgBedrockSecretKey">AWS Secret Access Key</label>
+              <input id="cfgBedrockSecretKey" class="field-input" type="password" placeholder="Secret key (runtime only)" />
+            </div>
+            <div class="form-field">
+              <label for="cfgBedrockSessionToken">Session Token (optional)</label>
+              <input id="cfgBedrockSessionToken" class="field-input" type="password" placeholder="Optional STS token" />
+            </div>
+          </div>
+        </div>
+
+        <div id="ollamaFields" class="m3-card" style="display:none;">
+          <strong style="font-size:12px;color:var(--sf-primary);">Ollama Native (/api/chat) Options</strong>
+          <div class="grid-2">
+            <div class="form-field">
+              <label for="cfgOllamaCtx">Context Window (num_ctx)</label>
+              <input id="cfgOllamaCtx" class="field-input" type="number" value="16384" />
+            </div>
+            <div class="form-field">
+              <label for="cfgOllamaKeepAlive">Keep Alive</label>
+              <input id="cfgOllamaKeepAlive" class="field-input" type="text" value="5m" />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="cfgHeaders">Custom HTTP Headers (optional JSON, e.g. {"HTTP-Referer":"https://example.com"})</label>
+          <textarea id="cfgHeaders" class="field-textarea" rows="2" placeholder='{}'></textarea>
+        </div>
+
+        <div id="connTestResult" style="display:none;font-size:12.5px;padding:10px 12px;border-radius:12px;"></div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--sf-border);padding-top:12px;">
+        <button id="testConnBtn" class="btn btn-outlined" onclick="testModelConnection()">⚡ Test Connection</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-outlined" onclick="closeModelSettings()">Cancel</button>
+          <button class="btn btn-primary" onclick="saveModelSettings()">Save &amp; Apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Export Modal -->
   <div id="exportModal" class="modal-backdrop" onclick="if (event.target === this) closeExportModal()">
     <div class="modal" role="dialog" aria-modal="true" aria-label="Export Coding-Agent Handoff">
@@ -930,9 +1113,11 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
 
   <script>
     const STANDALONE_MODE = ${isStandalone ? 'true' : 'false'};
+    const API_FORMATS = ${formatsJson};
+    const PRESETS = ${presetsJson};
 
     let session = {
-      config: { projectName: 'FocusFlow', llm: { provider: 'mock', model: 'specforge-demo-v1' } },
+      config: { projectName: 'FocusFlow', llm: { provider: 'mock', apiFormat: 'mock', preset: 'mock', model: 'specforge-demo-v1', temperature: 0.2 } },
       state: {
         projectName: 'FocusFlow',
         stageStatuses: { discovery: 'pending', requirements: 'pending', prd: 'pending', sdd: 'pending', tasks: 'pending' },
@@ -967,6 +1152,8 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
 
     let uiMode = 'agent';
     let selectedReqId = null;
+    let editingKey = null;
+    let activePresetId = 'mock';
     let exportCache = { handoffMarkdown: '', githubIssuesJson: '[]' };
     let exportMode = 'handoff';
     let isBusy = false;
@@ -1104,24 +1291,328 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
       }
     }
 
-    async function onProviderChange() {
-      const val = document.getElementById('providerSelect').value;
-      const [provider, model] = val.split('|');
-      session.config.llm = { provider, model };
-      if (!STANDALONE_MODE) {
-        await fetch('/api/provider', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ provider, model }),
-        });
+    function updateActiveModelBadge() {
+      const llm = session.config.llm || {};
+      const fmt = llm.apiFormat || llm.provider || 'mock';
+      const lbl = document.getElementById('activeModelLabel');
+      if (lbl) lbl.textContent = fmt + ' · ' + (llm.model || 'specforge-demo-v1');
+    }
+
+    function openModelSettings() {
+      const llm = session.config.llm || {};
+      activePresetId = llm.preset || (llm.provider === 'mock' ? 'mock' : '');
+
+      const fmtSelect = document.getElementById('cfgApiFormat');
+      fmtSelect.innerHTML = API_FORMATS.map(
+        (f) => '<option value="' + esc(f.id) + '">' + esc(f.label) + ' (' + esc(f.id) + ')</option>',
+      ).join('');
+      fmtSelect.value = llm.apiFormat || (llm.provider === 'google' ? 'gemini' : llm.provider === 'openai' || llm.provider === 'openai-compatible' ? 'openai-chat' : llm.provider || 'mock');
+
+      document.getElementById('cfgModel').value = llm.model || '';
+      document.getElementById('cfgBaseUrl').value = llm.baseUrl || '';
+      document.getElementById('cfgApiKey').value = '';
+      document.getElementById('cfgApiKeyEnv').value = llm.apiKeyEnv || '';
+      document.getElementById('cfgTemp').value = String(llm.temperature ?? 0.2);
+      document.getElementById('cfgTempVal').textContent = String(llm.temperature ?? 0.2);
+      document.getElementById('cfgHeaders').value = llm.headers ? JSON.stringify(llm.headers, null, 2) : '';
+
+      document.getElementById('cfgAzureDeployment').value = (llm.azure && llm.azure.deployment) || '';
+      document.getElementById('cfgAzureApiVersion').value = (llm.azure && llm.azure.apiVersion) || '2024-10-21';
+      document.getElementById('cfgVertexProject').value = (llm.vertex && llm.vertex.projectId) || '';
+      document.getElementById('cfgVertexLocation').value = (llm.vertex && llm.vertex.location) || 'us-central1';
+      document.getElementById('cfgBedrockRegion').value = (llm.bedrock && llm.bedrock.region) || 'us-east-1';
+      document.getElementById('cfgBedrockAccessKey').value = '';
+      document.getElementById('cfgBedrockSecretKey').value = '';
+      document.getElementById('cfgBedrockSessionToken').value = '';
+      document.getElementById('cfgOllamaCtx').value = String((llm.ollama && llm.ollama.numCtx) || 16384);
+      document.getElementById('cfgOllamaKeepAlive').value = (llm.ollama && llm.ollama.keepAlive) || '5m';
+
+      const testBox = document.getElementById('connTestResult');
+      testBox.style.display = 'none';
+      testBox.textContent = '';
+
+      renderPresetChips();
+      onApiFormatChange(true);
+      document.getElementById('modelModal').classList.add('open');
+    }
+
+    function closeModelSettings() {
+      document.getElementById('modelModal').classList.remove('open');
+    }
+
+    function renderPresetChips() {
+      const grid = document.getElementById('presetGrid');
+      grid.innerHTML = PRESETS.map(
+        (p) =>
+          '<button type="button" class="preset-chip ' +
+          (activePresetId === p.id ? 'active' : '') +
+          '" onclick="applyPreset(\\'' +
+          esc(p.id) +
+          '\\')">' +
+          esc(p.label) +
+          '</button>',
+      ).join('');
+
+      const preset = PRESETS.find((p) => p.id === activePresetId);
+      const suggRow = document.getElementById('suggestedModelsRow');
+      if (preset && preset.suggestedModels.length > 1) {
+        suggRow.innerHTML =
+          '<span style="font-size:11px;color:var(--sf-text-subtle);align-self:center;margin-right:4px;">Suggested models:</span>' +
+          preset.suggestedModels
+            .map(
+              (m) =>
+                '<button type="button" class="preset-chip" onclick="document.getElementById(\\'cfgModel\\').value=\\'' +
+                esc(m) +
+                '\\'">' +
+                esc(m) +
+                '</button>',
+            )
+            .join('');
+      } else {
+        suggRow.innerHTML = '';
       }
-      session.messages.push({
-        id: 'prov-' + Date.now(),
-        role: 'assistant',
-        content: 'Switched model to **' + provider + ' / ' + model + '**.',
-        timestamp: new Date().toISOString(),
+    }
+
+    function applyPreset(presetId) {
+      const p = PRESETS.find((item) => item.id === presetId);
+      if (!p) return;
+      activePresetId = p.id;
+      document.getElementById('cfgApiFormat').value = p.apiFormat;
+      document.getElementById('cfgModel').value = p.defaultModel;
+      document.getElementById('cfgBaseUrl').value = p.baseUrl;
+      document.getElementById('cfgApiKeyEnv').value = p.apiKeyEnv;
+      renderPresetChips();
+      onApiFormatChange(true);
+    }
+
+    function onApiFormatChange(preserveInputs) {
+      const fmtId = document.getElementById('cfgApiFormat').value;
+      const meta = API_FORMATS.find((f) => f.id === fmtId);
+      const box = document.getElementById('formatMetaBox');
+      if (meta) {
+        box.innerHTML =
+          '<div><strong>Protocol:</strong> <code>' + esc(meta.endpointShape) + '</code> · <strong>Auth:</strong> <code>' + esc(meta.authScheme) + '</code></div>' +
+          '<div style="color:var(--sf-text-muted);">' + esc(meta.description) + '</div>';
+        if (!preserveInputs) {
+          document.getElementById('cfgBaseUrl').value = meta.defaultBaseUrl;
+          document.getElementById('cfgApiKeyEnv').value = meta.defaultEnvVar;
+        }
+      }
+      document.getElementById('azureFields').style.display = fmtId === 'azure-openai' ? 'flex' : 'none';
+      document.getElementById('vertexFields').style.display = fmtId === 'vertex-ai' ? 'flex' : 'none';
+      document.getElementById('bedrockFields').style.display = fmtId === 'bedrock-converse' ? 'flex' : 'none';
+      document.getElementById('ollamaFields').style.display = fmtId === 'ollama-native' ? 'flex' : 'none';
+    }
+
+    function buildProviderPayloadFromForm() {
+      const apiFormat = document.getElementById('cfgApiFormat').value;
+      const meta = API_FORMATS.find((f) => f.id === apiFormat);
+      const preset = PRESETS.find((p) => p.id === activePresetId);
+      const baseUrl = document.getElementById('cfgBaseUrl').value.trim();
+      const model = document.getElementById('cfgModel').value.trim() || (preset ? preset.defaultModel : 'gpt-4o');
+      const apiKey = document.getElementById('cfgApiKey').value.trim();
+      const apiKeyEnv = document.getElementById('cfgApiKeyEnv').value.trim();
+      const temperature = Number(document.getElementById('cfgTemp').value);
+      const rawHeaders = document.getElementById('cfgHeaders').value.trim();
+      let headers = undefined;
+      if (rawHeaders) {
+        headers = JSON.parse(rawHeaders);
+      }
+
+      let provider = (preset && preset.apiFormat === apiFormat ? preset.provider : meta ? meta.defaultProvider : 'openai-compatible');
+      if (apiFormat === 'openai-chat' && baseUrl && !baseUrl.includes('api.openai.com')) {
+        provider = 'openai-compatible';
+      }
+
+      const payload = {
+        provider,
+        apiFormat,
+        preset: activePresetId || undefined,
+        model,
+        baseUrl: baseUrl || undefined,
+        apiKeyEnv: apiKeyEnv || undefined,
+        ...(apiKey ? { apiKey } : {}),
+        ...(headers ? { headers } : {}),
+        temperature: Number.isFinite(temperature) ? temperature : 0.2,
+      };
+
+      if (apiFormat === 'azure-openai') {
+        payload.azure = {
+          deployment: document.getElementById('cfgAzureDeployment').value.trim() || model,
+          apiVersion: document.getElementById('cfgAzureApiVersion').value.trim() || '2024-10-21',
+        };
+      } else if (apiFormat === 'vertex-ai') {
+        payload.vertex = {
+          projectId: document.getElementById('cfgVertexProject').value.trim() || undefined,
+          location: document.getElementById('cfgVertexLocation').value.trim() || 'us-central1',
+        };
+      } else if (apiFormat === 'bedrock-converse') {
+        const ak = document.getElementById('cfgBedrockAccessKey').value.trim();
+        const sk = document.getElementById('cfgBedrockSecretKey').value.trim();
+        const st = document.getElementById('cfgBedrockSessionToken').value.trim();
+        payload.bedrock = {
+          region: document.getElementById('cfgBedrockRegion').value.trim() || 'us-east-1',
+          ...(ak ? { accessKeyId: ak } : {}),
+          ...(sk ? { secretAccessKey: sk } : {}),
+          ...(st ? { sessionToken: st } : {}),
+        };
+      } else if (apiFormat === 'ollama-native') {
+        payload.ollama = {
+          numCtx: Number(document.getElementById('cfgOllamaCtx').value) || 16384,
+          keepAlive: document.getElementById('cfgOllamaKeepAlive').value.trim() || '5m',
+        };
+      }
+      return payload;
+    }
+
+    async function testModelConnection() {
+      const box = document.getElementById('connTestResult');
+      const btn = document.getElementById('testConnBtn');
+      btn.disabled = true;
+      btn.textContent = 'Testing...';
+      try {
+        const payload = buildProviderPayloadFromForm();
+        let result;
+        if (STANDALONE_MODE) {
+          await new Promise((r) => setTimeout(r, 220));
+          result =
+            payload.apiFormat === 'mock'
+              ? { ok: true, latencyMs: 1, message: 'Mock Demo provider ready (zero API key required).' }
+              : {
+                  ok: true,
+                  latencyMs: 42,
+                  message:
+                    'Standalone preview validated config for ' +
+                    payload.apiFormat +
+                    ' (' +
+                    payload.model +
+                    '). Launch \`npm run web\` to ping live external APIs.',
+                };
+        } else {
+          const res = await fetch('/api/provider/test', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          result = await res.json();
+        }
+        box.style.display = 'block';
+        box.style.background = result.ok ? 'var(--sf-success-bg)' : 'var(--sf-error-bg)';
+        box.style.color = result.ok ? 'var(--sf-success)' : 'var(--sf-error)';
+        box.textContent = (result.ok ? '✓ ' : '✗ ') + result.message + (result.latencyMs != null ? ' (' + result.latencyMs + 'ms)' : '');
+      } catch (err) {
+        box.style.display = 'block';
+        box.style.background = 'var(--sf-error-bg)';
+        box.style.color = 'var(--sf-error)';
+        box.textContent = '✗ ' + (err && err.message ? err.message : String(err));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⚡ Test Connection';
+      }
+    }
+
+    async function saveModelSettings() {
+      const box = document.getElementById('connTestResult');
+      try {
+        const payload = buildProviderPayloadFromForm();
+        if (STANDALONE_MODE) {
+          session.config.llm = { ...payload, apiKey: undefined };
+        } else {
+          const res = await fetch('/api/provider', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Failed to save provider settings');
+          session.config = data.config;
+        }
+        updateActiveModelBadge();
+        session.messages.push({
+          id: 'prov-' + Date.now(),
+          role: 'assistant',
+          content:
+            'Updated Model Settings to **' +
+            payload.apiFormat +
+            ' · ' +
+            payload.model +
+            '**' +
+            (payload.baseUrl ? ' (\`' + payload.baseUrl + '\`)' : '') +
+            '.',
+          timestamp: new Date().toISOString(),
+        });
+        closeModelSettings();
+        renderAll();
+      } catch (err) {
+        box.style.display = 'block';
+        box.style.background = 'var(--sf-error-bg)';
+        box.style.color = 'var(--sf-error)';
+        box.textContent = '✗ ' + (err && err.message ? err.message : String(err));
+      }
+    }
+
+    function startInlineEdit(key) {
+      editingKey = key;
+      renderCanvas();
+    }
+
+    function cancelInlineEdit() {
+      editingKey = null;
+      renderCanvas();
+    }
+
+    async function saveInlineEdit(entity, id) {
+      let edit = null;
+      if (entity === 'signal') {
+        const content = document.getElementById('ed-sig-content-' + id).value.trim();
+        const author = document.getElementById('ed-sig-author-' + id).value.trim();
+        const segment = document.getElementById('ed-sig-segment-' + id).value.trim();
+        if (!content) return;
+        edit = { entity: 'signal', id, content, author, segment };
+      } else if (entity === 'insight') {
+        const title = document.getElementById('ed-ins-title-' + id).value.trim();
+        const jobToBeDone = document.getElementById('ed-ins-jtbd-' + id).value.trim();
+        const severity = document.getElementById('ed-ins-sev-' + id).value;
+        if (!title || !jobToBeDone) return;
+        edit = { entity: 'insight', id, title, jobToBeDone, severity };
+      } else if (entity === 'requirement') {
+        const title = document.getElementById('ed-req-title-' + id).value.trim();
+        const description = document.getElementById('ed-req-desc-' + id).value.trim();
+        const priority = document.getElementById('ed-req-prio-' + id).value;
+        if (!title || !description) return;
+        edit = { entity: 'requirement', id, title, description, priority };
+      } else if (entity === 'prd') {
+        const tagline = document.getElementById('ed-prd-tagline').value.trim();
+        const executiveSummary = document.getElementById('ed-prd-summary').value.trim();
+        if (!executiveSummary) return;
+        edit = { entity: 'prd', tagline, executiveSummary };
+      } else if (entity === 'sdd') {
+        const systemOverview = document.getElementById('ed-sdd-overview').value.trim();
+        if (!systemOverview) return;
+        edit = { entity: 'sdd', systemOverview };
+      } else if (entity === 'task') {
+        const title = document.getElementById('ed-task-title-' + id).value.trim();
+        const codingAgentPrompt = document.getElementById('ed-task-prompt-' + id).value.trim();
+        if (!title || !codingAgentPrompt) return;
+        edit = { entity: 'task', id, title, codingAgentPrompt };
+      }
+      editingKey = null;
+      if (edit) {
+        await performDashboardAction({ type: 'edit_artifact', edit });
+      }
+    }
+
+    function submitCustomGrillAnswer(decisionId) {
+      const el = document.getElementById('grill-custom-' + decisionId);
+      const val = el ? el.value.trim() : '';
+      if (!val) {
+        el && el.focus();
+        return;
+      }
+      performDashboardAction({
+        type: 'answer_grill',
+        answers: [{ decisionId, answer: val, defer: false }],
       });
-      renderChat();
     }
 
     async function resetSession(loadDemo) {
@@ -1386,20 +1877,36 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           ' signals</span></div>' +
           ingestFormHtml +
           s.signals
-            .map(
-              (sig) =>
+            .map((sig) => {
+              const key = 'signal:' + sig.id;
+              if (editingKey === key) {
+                return (
+                  '<div class="m3-card-elevated" style="display:flex;flex-direction:column;gap:8px;border-color:var(--sf-primary);">' +
+                  '<div class="grid-2">' +
+                  '<input id="ed-sig-author-' + esc(sig.id) + '" class="field-input" value="' + esc(sig.author || '') + '" placeholder="Author" />' +
+                  '<input id="ed-sig-segment-' + esc(sig.id) + '" class="field-input" value="' + esc(sig.segment || '') + '" placeholder="Segment" />' +
+                  '</div>' +
+                  '<textarea id="ed-sig-content-' + esc(sig.id) + '" class="field-textarea" rows="3">' + esc(sig.content) + '</textarea>' +
+                  '<div style="display:flex;gap:8px;">' +
+                  '<button class="btn btn-primary" onclick="saveInlineEdit(\\'signal\\', \\'' + esc(sig.id) + '\\')">Save</button>' +
+                  '<button class="btn btn-outlined" onclick="cancelInlineEdit()">Cancel</button>' +
+                  '</div></div>'
+                );
+              }
+              return (
                 '<div class="m3-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="display:flex;align-items:center;gap:8px;"><span class="mono-tag">' +
                 esc(sig.id) +
                 '</span><strong>' +
                 esc(sig.author || 'Customer') +
                 '</strong><span style="font-size:12px;color:var(--sf-text-muted);">' +
                 esc(sig.segment || sig.sourceType) +
-                '</span></div><span style="font-size:11.5px;font-family:var(--sf-font-mono);color:var(--sf-text-subtle);">' +
+                '</span></div><div style="display:flex;align-items:center;gap:8px;"><span style="font-size:11.5px;font-family:var(--sf-font-mono);color:var(--sf-text-subtle);">' +
                 esc(sig.sourceFile) +
-                '</span></div><div style="font-size:13px;">"' +
+                '</span><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'' + esc(key) + '\\')">✎ Edit</button></div></div><div style="font-size:13px;">"' +
                 esc(sig.content) +
-                '"</div></div>',
-            )
+                '"</div></div>'
+              );
+            })
             .join('');
         return;
       }
@@ -1424,26 +1931,43 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           '</span></div>' +
           renderCritiqueStrip('discovery') +
           s.discovery.insights
-            .map(
-              (ins) =>
+            .map((ins) => {
+              const key = 'insight:' + ins.id;
+              if (editingKey === key) {
+                return (
+                  '<div class="m3-card-elevated" style="display:flex;flex-direction:column;gap:8px;border-color:var(--sf-primary);">' +
+                  '<div class="grid-2">' +
+                  '<input id="ed-ins-title-' + esc(ins.id) + '" class="field-input" value="' + esc(ins.title) + '" />' +
+                  '<select id="ed-ins-sev-' + esc(ins.id) + '" class="field-input">' +
+                  ['critical', 'high', 'medium', 'low'].map((sv) => '<option value="' + sv + '"' + (ins.severity === sv ? ' selected' : '') + '>' + sv + '</option>').join('') +
+                  '</select></div>' +
+                  '<textarea id="ed-ins-jtbd-' + esc(ins.id) + '" class="field-textarea" rows="2">' + esc(ins.jobToBeDone) + '</textarea>' +
+                  '<div style="display:flex;gap:8px;">' +
+                  '<button class="btn btn-primary" onclick="saveInlineEdit(\\'insight\\', \\'' + esc(ins.id) + '\\')">Save</button>' +
+                  '<button class="btn btn-outlined" onclick="cancelInlineEdit()">Cancel</button>' +
+                  '</div></div>'
+                );
+              }
+              return (
                 '<div class="m3-card-elevated" style="display:flex;flex-direction:column;gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div style="display:flex;align-items:center;gap:8px;"><span class="mono-tag">' +
                 esc(ins.id) +
                 '</span><strong>' +
                 esc(ins.title) +
-                '</strong></div><span class="status-pill ' +
+                '</strong></div><div style="display:flex;align-items:center;gap:6px;"><span class="status-pill ' +
                 (ins.severity === 'critical' ? 'pill-error' : 'pill-warning') +
                 '">' +
                 esc(ins.severity) +
                 ' · ' +
                 Math.round(ins.confidence * 100) +
-                '%</span></div><div style="font-size:13px;color:var(--sf-text-muted);"><strong>JTBD:</strong> ' +
+                '%</span><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'' + esc(key) + '\\')">✎ Edit</button></div></div><div style="font-size:13px;color:var(--sf-text-muted);"><strong>JTBD:</strong> ' +
                 esc(ins.jobToBeDone) +
                 '</div><div style="font-size:12.5px;border-left:3px solid var(--sf-primary);padding-left:10px;color:var(--sf-text-muted);font-style:italic;">' +
                 esc(ins.evidenceQuotes[0] || '') +
                 '</div><div style="font-size:12px;color:var(--sf-text-subtle);">Signals: ' +
                 ins.signalIds.map((id) => '<span class="mono-tag" style="margin-right:4px;">' + esc(id) + '</span>').join('') +
-                '</div></div>',
-            )
+                '</div></div>'
+              );
+            })
             .join('');
         return;
       }
@@ -1467,10 +1991,26 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           esc(s.stageStatuses.requirements) +
           '</span></div>' +
           renderCritiqueStrip('requirements') +
-          '<div class="table-wrap"><table><thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>RICE</th><th>Insights</th></tr></thead><tbody>' +
+          '<div class="table-wrap"><table><thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>RICE</th><th>Action</th></tr></thead><tbody>' +
           s.requirements.requirements
-            .map(
-              (r) =>
+            .map((r) => {
+              const key = 'requirement:' + r.id;
+              if (editingKey === key) {
+                return (
+                  '<tr><td colspan="5" style="background:#EDF3FE;"><div style="display:flex;flex-direction:column;gap:8px;">' +
+                  '<div class="grid-2">' +
+                  '<input id="ed-req-title-' + esc(r.id) + '" class="field-input" value="' + esc(r.title) + '" />' +
+                  '<select id="ed-req-prio-' + esc(r.id) + '" class="field-input">' +
+                  ['must-have', 'should-have', 'could-have', 'wont-have'].map((pr) => '<option value="' + pr + '"' + (r.priority === pr ? ' selected' : '') + '>' + pr + '</option>').join('') +
+                  '</select></div>' +
+                  '<textarea id="ed-req-desc-' + esc(r.id) + '" class="field-textarea" rows="2">' + esc(r.description) + '</textarea>' +
+                  '<div style="display:flex;gap:8px;">' +
+                  '<button class="btn btn-primary" onclick="saveInlineEdit(\\'requirement\\', \\'' + esc(r.id) + '\\')">Save &amp; Re-run /unslop</button>' +
+                  '<button class="btn btn-outlined" onclick="cancelInlineEdit()">Cancel</button>' +
+                  '</div></div></td></tr>'
+                );
+              }
+              return (
                 '<tr><td><span class="mono-tag">' +
                 esc(r.id) +
                 '</span></td><td><strong>' +
@@ -1483,10 +2023,9 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
                 esc(r.priority) +
                 '</span></td><td><strong>' +
                 esc(r.rice.score) +
-                '</strong></td><td style="font-family:var(--sf-font-mono);font-size:12px;">' +
-                esc(r.insightIds.join(', ')) +
-                '</td></tr>',
-            )
+                '</strong></td><td><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'' + esc(key) + '\\')">✎ Edit</button></td></tr>'
+              );
+            })
             .join('') +
           '</tbody></table></div>' +
           '<div class="m3-card"><strong style="font-size:12.5px;">Explicit Non-Goals</strong><ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--sf-text-muted);">' +
@@ -1557,11 +2096,16 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
                       : '⏳ Blocked on ' + d.dependsOn.join(', ');
 
               const actionsHtml = isFrontier
-                ? '<div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:4px;">' +
+                ? '<div style="display:flex;flex-direction:column;gap:8px;padding-top:4px;">' +
+                  '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
                   '<button class="btn btn-primary" onclick="answerGrillNode(\\'' + esc(d.id) + '\\', \\'recommended\\')">✓ Accept Recommended</button>' +
                   '<button class="btn btn-outlined" onclick="answerGrillNode(\\'' + esc(d.id) + '\\', \\'alternative\\')">Use Alternative</button>' +
                   '<button class="btn btn-outlined" onclick="answerGrillNode(\\'' + esc(d.id) + '\\', \\'defer\\')">Defer to v2</button>' +
-                  '</div>'
+                  '</div>' +
+                  '<div style="display:flex;gap:8px;">' +
+                  '<input id="grill-custom-' + esc(d.id) + '" class="field-input" type="text" placeholder="Or type your own custom decision for ' + esc(d.id) + '..." />' +
+                  '<button class="btn btn-tonal" style="flex-shrink:0;" onclick="submitCustomGrillAnswer(\\'' + esc(d.id) + '\\')">Save Custom</button>' +
+                  '</div></div>'
                 : '';
 
               return (
@@ -1621,6 +2165,19 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           );
           return;
         }
+        const prdSummaryCard =
+          editingKey === 'prd:main'
+            ? '<div class="m3-card-elevated" style="display:flex;flex-direction:column;gap:8px;border-color:var(--sf-primary);">' +
+              '<input id="ed-prd-tagline" class="field-input" value="' + esc(s.prd.tagline) + '" placeholder="Tagline" />' +
+              '<textarea id="ed-prd-summary" class="field-textarea" rows="3">' + esc(s.prd.executiveSummary) + '</textarea>' +
+              '<div style="display:flex;gap:8px;">' +
+              '<button class="btn btn-primary" onclick="saveInlineEdit(\\'prd\\', \\'main\\')">Save &amp; Sync</button>' +
+              '<button class="btn btn-outlined" onclick="cancelInlineEdit()">Cancel</button>' +
+              '</div></div>'
+            : '<div class="m3-card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:13px;">Executive Summary</strong><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'prd:main\\')">✎ Edit</button></div><div style="font-size:13px;color:var(--sf-text-muted);">' +
+              esc(s.prd.executiveSummary) +
+              '</div></div>';
+
         body.innerHTML =
           '<div class="section-head"><div><h2>PRD — ' +
           esc(s.prd.productName) +
@@ -1632,9 +2189,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           esc(s.stageStatuses.prd) +
           '</span></div>' +
           renderCritiqueStrip('prd') +
-          '<div class="m3-card"><strong style="font-size:13px;">Executive Summary</strong><div style="font-size:13px;color:var(--sf-text-muted);">' +
-          esc(s.prd.executiveSummary) +
-          '</div></div>' +
+          prdSummaryCard +
           '<div class="grid-3">' +
           s.prd.successMetrics
             .map(
@@ -1691,15 +2246,26 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           );
           return;
         }
+        const sddOverviewCard =
+          editingKey === 'sdd:main'
+            ? '<div class="m3-card-elevated" style="display:flex;flex-direction:column;gap:8px;border-color:var(--sf-primary);">' +
+              '<textarea id="ed-sdd-overview" class="field-textarea" rows="3">' + esc(s.sdd.systemOverview) + '</textarea>' +
+              '<div style="display:flex;gap:8px;">' +
+              '<button class="btn btn-primary" onclick="saveInlineEdit(\\'sdd\\', \\'main\\')">Save &amp; Sync</button>' +
+              '<button class="btn btn-outlined" onclick="cancelInlineEdit()">Cancel</button>' +
+              '</div></div>'
+            : '<div class="m3-card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:13px;">System Overview</strong><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'sdd:main\\')">✎ Edit</button></div><div style="font-size:13px;color:var(--sf-text-muted);">' +
+              esc(s.sdd.systemOverview) +
+              '</div></div>';
+
         body.innerHTML =
-          '<div class="section-head"><div><h2>Software Design Document (SDD)</h2><p>' +
-          esc(s.sdd.systemOverview) +
-          '</p></div><span class="status-pill ' +
+          '<div class="section-head"><div><h2>Software Design Document (SDD)</h2><p>Architecture, Components, ADRs, API Contracts &amp; Data Models</p></div><span class="status-pill ' +
           (s.stageStatuses.sdd === 'approved' ? 'pill-success' : 'pill-warning') +
           '">' +
           esc(s.stageStatuses.sdd) +
           '</span></div>' +
           renderCritiqueStrip('sdd') +
+          sddOverviewCard +
           '<div class="m3-card"><strong style="font-size:13px;">System Architecture</strong>' +
           '<svg viewBox="0 0 680 170" style="width:100%;height:auto;" role="img" aria-label="SDD System Architecture">' +
           '<defs><marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#5E5E5E"/></marker></defs>' +
@@ -1778,17 +2344,29 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           '</p></div><button class="btn btn-tonal" onclick="openExportModal()">Export Pack</button></div>' +
           renderCritiqueStrip('tasks') +
           s.tasks.tasks
-            .map(
-              (t, idx) =>
+            .map((t, idx) => {
+              const key = 'task:' + t.id;
+              if (editingKey === key) {
+                return (
+                  '<div class="m3-card-elevated" style="display:flex;flex-direction:column;gap:8px;border-color:var(--sf-primary);">' +
+                  '<input id="ed-task-title-' + esc(t.id) + '" class="field-input" value="' + esc(t.title) + '" />' +
+                  '<textarea id="ed-task-prompt-' + esc(t.id) + '" class="field-textarea" rows="3">' + esc(t.codingAgentPrompt) + '</textarea>' +
+                  '<div style="display:flex;gap:8px;">' +
+                  '<button class="btn btn-primary" onclick="saveInlineEdit(\\'task\\', \\'' + esc(t.id) + '\\')">Save</button>' +
+                  '<button class="btn btn-outlined" onclick="cancelInlineEdit()">Cancel</button>' +
+                  '</div></div>'
+                );
+              }
+              return (
                 '<div class="m3-card-elevated" style="display:flex;flex-direction:column;gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div style="display:flex;align-items:center;gap:8px;"><span class="mono-tag">' +
                 esc(t.id) +
                 '</span><strong>' +
                 esc(t.title) +
-                '</strong></div><span class="status-pill pill-primary">' +
+                '</strong></div><div style="display:flex;align-items:center;gap:6px;"><span class="status-pill pill-primary">' +
                 esc(t.category) +
                 ' · ' +
                 esc(t.effort) +
-                '</span></div><div style="font-size:12px;font-family:var(--sf-font-mono);color:var(--sf-text-muted);">Depends: ' +
+                '</span><button class="btn btn-outlined" style="padding:3px 9px;font-size:11px;" onclick="startInlineEdit(\\'' + esc(key) + '\\')">✎ Edit</button></div></div><div style="font-size:12px;font-family:var(--sf-font-mono);color:var(--sf-text-muted);">Depends: ' +
                 esc(t.dependsOn.join(', ') || 'None') +
                 ' · Reqs: ' +
                 esc(t.requirementIds.join(', ')) +
@@ -1798,8 +2376,9 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
                 esc(t.codingAgentPrompt) +
                 '</code><button class="btn btn-outlined" style="flex-shrink:0;" onclick="copyTask(' +
                 idx +
-                ', this)">Copy</button></div></div>',
-            )
+                ', this)">Copy</button></div></div>'
+              );
+            })
             .join('');
         return;
       }
@@ -2174,10 +2753,11 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
     }
 
     function renderAll() {
+      updateActiveModelBadge();
       document.getElementById('projectSubtitle').textContent =
         session.state.projectName +
         (uiMode === 'agent'
-          ? ' · Agent Q&A Mode + Live Material Design 3 Canvas'
+          ? ' · Agent Q&A Mode + Live Co-Editable M3 Canvas'
           : ' · Classic Dashboard Mode (Synced with Agent)');
       renderChat();
       renderCanvas();
@@ -2699,6 +3279,39 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
         });
         return;
       }
+      if (action.type === 'edit_artifact') {
+        const e = action.edit;
+        let label = e.entity;
+        if (e.entity === 'signal') {
+          const item = s.signals.find((x) => x.id === e.id);
+          if (item) { item.content = e.content; item.author = e.author; item.segment = e.segment; label = e.id; }
+        } else if (e.entity === 'insight' && s.discovery) {
+          const item = s.discovery.insights.find((x) => x.id === e.id);
+          if (item) { item.title = e.title; item.jobToBeDone = e.jobToBeDone; if (e.severity) item.severity = e.severity; label = e.id; }
+        } else if (e.entity === 'requirement' && s.requirements) {
+          const item = s.requirements.requirements.find((x) => x.id === e.id);
+          if (item) { item.title = e.title; item.description = e.description; if (e.priority) item.priority = e.priority; label = e.id; }
+        } else if (e.entity === 'prd' && s.prd) {
+          if (e.tagline !== undefined) s.prd.tagline = e.tagline;
+          if (e.executiveSummary !== undefined) s.prd.executiveSummary = e.executiveSummary;
+          label = 'PRD';
+        } else if (e.entity === 'sdd' && s.sdd) {
+          s.sdd.systemOverview = e.systemOverview;
+          label = 'SDD';
+        } else if (e.entity === 'task' && s.tasks) {
+          const item = s.tasks.tasks.find((x) => x.id === e.id);
+          if (item) { item.title = e.title; item.codingAgentPrompt = e.codingAgentPrompt; label = e.id; }
+        }
+        computeStandaloneUnslop();
+        session.messages.push({
+          id: 'a-' + Date.now(),
+          role: 'assistant',
+          content: 'Saved direct canvas edit to **' + label + '** and synced with agent context.',
+          timestamp: new Date().toISOString(),
+          toolCalls: [{ toolName: 'edit_artifact', status: 'ok', summary: 'Updated ' + label }],
+        });
+        return;
+      }
       if (action.type === 'ingest') {
         const id = 'SIG-' + String(s.signals.length + 1).padStart(3, '0');
         s.signals.unshift({
@@ -2772,11 +3385,7 @@ export function renderAgentStudioHtml(options: RenderUiOptions = {}): string {
           unslop: data.unslop || session.unslop,
           activeView: data.activeView,
         };
-        const sel = document.getElementById('providerSelect');
-        const targetVal = data.config.llm.provider + '|' + data.config.llm.model;
-        if ([...sel.options].some((o) => o.value === targetVal)) {
-          sel.value = targetVal;
-        }
+        updateActiveModelBadge();
       } catch (err) {
         session.messages = [{
           id: 'boot-err',

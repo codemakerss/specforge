@@ -1,7 +1,7 @@
 {
   "name": "specforge-monorepo",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Open-source TypeScript PM-to-Engineering Agent Studio: Single Q&A Agent + Live M3 Canvas turning customer signals into PRDs, SDDs, and Coding-Agent Tasks.",
   "license": "MIT",
   "repository": {

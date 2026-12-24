@@ -112,17 +112,21 @@ node ../packages/cli/dist/bin.js run
 
 ---
 
-## Supported LLM Providers
+## Supported LLM API Formats (All 9 Protocols + 16 Presets)
 
-Configure in `specforge.config.json` or override via `--provider` and `--model`:
+Configure visually via the **⚙ Model Settings** modal in `specforge ui` (with 1-click presets and **⚡ Test Connection**), in `specforge.config.json`, or via CLI flags:
 
-| Provider | `--provider` | Default Env Var | Example `--model` |
-| :--- | :--- | :--- | :--- |
-| **Google Gemini** | `google` | `GOOGLE_GENERATIVE_AI_API_KEY` (or `GEMINI_API_KEY`) | `gemini-2.5-pro`, `gemini-2.5-flash` |
-| **OpenAI** | `openai` | `OPENAI_API_KEY` | `gpt-4o`, `o3-mini` |
-| **Anthropic** | `anthropic` | `ANTHROPIC_API_KEY` | `claude-3-7-sonnet-latest` |
-| **Ollama / OpenAI-Compatible** | `openai-compatible` | `OPENAI_COMPATIBLE_BASE_URL` (default `http://localhost:11434/v1`) | `llama3.1`, `qwen2.5-coder` |
-| **Zero-Key Demo** | `mock` | *(none)* | `specforge-demo-v1` |
+| API Format | Wire Protocol | Supported Providers / Gateways |
+| :--- | :--- | :--- |
+| **`openai-chat`** | `POST /v1/chat/completions` | OpenAI, DeepSeek, Qwen (DashScope), Kimi (Moonshot), Zhipu GLM, OpenRouter, Groq, LM Studio, vLLM, LiteLLM |
+| **`openai-responses`** | `POST /v1/responses` | OpenAI Responses API (`o3`, `o4-mini`, `o3-mini`, `gpt-4.1`) |
+| **`gemini`** | `POST /v1beta/models/{model}:generateContent` | Google AI Studio (`gemini-2.5-pro`, `gemini-2.5-flash`) & Gemini proxies |
+| **`anthropic`** | `POST /v1/messages` | Anthropic Claude (`claude-3-7-sonnet-latest`, `claude-sonnet-4`) & Claude-compatible gateways |
+| **`azure-openai`** | `POST /openai/deployments/{deployment}/chat/completions` | Enterprise Azure OpenAI (`api-key` + `api-version`) |
+| **`vertex-ai`** | `POST .../publishers/google/models/{model}:generateContent` | Enterprise Google Cloud Vertex AI (`projectId` + `location` + Bearer OAuth) |
+| **`bedrock-converse`** | `POST /model/{modelId}/converse` | Enterprise AWS Bedrock Converse signed natively with AWS SigV4 |
+| **`ollama-native`** | `POST /api/chat` | Local Ollama native API (`num_ctx`, `keep_alive`) |
+| **`mock`** | In-memory simulator | Zero-API-key interactive demo & offline CI |
 
 ---
 

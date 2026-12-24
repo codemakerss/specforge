@@ -1,6 +1,6 @@
 {
   "name": "@specforge/core",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Headless TypeScript engine for SpecForge: Customer Signals -> Insights -> Requirements -> PRD -> SDD -> Coding-Agent Tasks.",
   "type": "module",
   "main": "./dist/index.js",

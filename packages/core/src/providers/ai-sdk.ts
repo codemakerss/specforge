@@ -6,56 +6,112 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type { z } from 'zod';
 import type { ProviderConfig } from '../schemas/state.js';
 import type { StructuredGenerateParams, StructuredLLMProvider } from './types.js';
+import { resolveApiFormat } from './presets.js';
 
 function resolveApiKey(config: ProviderConfig, defaultEnvVar: string): string | undefined {
-  const envVar = config.apiKeyEnv ?? defaultEnvVar;
-  return process.env[envVar];
+  if (config.apiKey && config.apiKey.trim()) {
+    return config.apiKey.trim();
+  }
+  const envVar = config.apiKeyEnv || defaultEnvVar;
+  return envVar ? process.env[envVar] : undefined;
+}
+
+export function supportsAiSdkLanguageModel(config: ProviderConfig): boolean {
+  const format = resolveApiFormat(config);
+  return (
+    format === 'gemini' ||
+    format === 'openai-chat' ||
+    format === 'openai-responses' ||
+    format === 'anthropic'
+  );
 }
 
 export function buildLanguageModel(config: ProviderConfig): LanguageModel {
-  switch (config.provider) {
-    case 'google': {
-      const apiKey = resolveApiKey(config, 'GOOGLE_GENERATIVE_AI_API_KEY') ?? process.env.GEMINI_API_KEY;
+  const format = resolveApiFormat(config);
+
+  switch (format) {
+    case 'gemini': {
+      const apiKey =
+        resolveApiKey(config, 'GOOGLE_GENERATIVE_AI_API_KEY') ?? process.env.GEMINI_API_KEY;
       if (!apiKey) {
         throw new Error(
-          'Missing Gemini API key. Set GOOGLE_GENERATIVE_AI_API_KEY (or GEMINI_API_KEY) in your environment, or run with --provider mock for zero-key demo mode.',
+          'Missing Gemini API key. Enter an API key in Model Settings, set GOOGLE_GENERATIVE_AI_API_KEY (or GEMINI_API_KEY), or switch to Mock Demo mode.',
         );
       }
-      const google = createGoogleGenerativeAI({ apiKey });
+      const google = createGoogleGenerativeAI({
+        apiKey,
+        baseURL: config.baseUrl || undefined,
+        headers: config.headers,
+      });
       return google(config.model);
     }
-    case 'openai': {
+
+    case 'openai-responses': {
       const apiKey = resolveApiKey(config, 'OPENAI_API_KEY');
       if (!apiKey) {
         throw new Error(
-          'Missing OpenAI API key. Set OPENAI_API_KEY in your environment, or run with --provider mock.',
+          'Missing OpenAI API key for Responses API. Enter an API key in Model Settings or set OPENAI_API_KEY.',
         );
       }
-      const openai = createOpenAI({ apiKey, baseURL: config.baseUrl });
-      return openai(config.model);
+      const openai = createOpenAI({
+        apiKey,
+        baseURL: config.baseUrl || undefined,
+        headers: config.headers,
+      });
+      return openai.responses(config.model);
     }
+
+    case 'openai-chat': {
+      const isCustomCompat =
+        config.provider === 'openai-compatible' ||
+        (Boolean(config.baseUrl) && !config.baseUrl?.includes('api.openai.com'));
+
+      if (isCustomCompat) {
+        const baseURL =
+          config.baseUrl || process.env.OPENAI_COMPATIBLE_BASE_URL || 'http://127.0.0.1:11434/v1';
+        const apiKey = resolveApiKey(config, 'OPENAI_COMPATIBLE_API_KEY') ?? 'local-no-key';
+        const compat = createOpenAICompatible({
+          name: config.preset || 'openai-compatible',
+          baseURL,
+          apiKey,
+          headers: config.headers,
+        });
+        return compat(config.model);
+      }
+
+      const apiKey = resolveApiKey(config, 'OPENAI_API_KEY');
+      if (!apiKey) {
+        throw new Error(
+          'Missing OpenAI API key. Enter an API key in Model Settings or set OPENAI_API_KEY.',
+        );
+      }
+      const openai = createOpenAI({
+        apiKey,
+        baseURL: config.baseUrl || undefined,
+        headers: config.headers,
+      });
+      return openai.chat(config.model);
+    }
+
     case 'anthropic': {
       const apiKey = resolveApiKey(config, 'ANTHROPIC_API_KEY');
       if (!apiKey) {
         throw new Error(
-          'Missing Anthropic API key. Set ANTHROPIC_API_KEY in your environment, or run with --provider mock.',
+          'Missing Anthropic API key. Enter an API key in Model Settings or set ANTHROPIC_API_KEY.',
         );
       }
-      const anthropic = createAnthropic({ apiKey, baseURL: config.baseUrl });
+      const anthropic = createAnthropic({
+        apiKey,
+        baseURL: config.baseUrl || undefined,
+        headers: config.headers,
+      });
       return anthropic(config.model);
     }
-    case 'openai-compatible': {
-      const baseURL = config.baseUrl ?? process.env.OPENAI_COMPATIBLE_BASE_URL ?? 'http://localhost:11434/v1';
-      const apiKey = resolveApiKey(config, 'OPENAI_COMPATIBLE_API_KEY') ?? 'ollama';
-      const compat = createOpenAICompatible({
-        name: 'openai-compatible',
-        baseURL,
-        apiKey,
-      });
-      return compat(config.model);
-    }
-    case 'mock':
-      throw new Error('Use createMockProvider() for mock provider mode.');
+
+    default:
+      throw new Error(
+        `API format "${format}" uses a native adapter rather than an AI SDK LanguageModel.`,
+      );
   }
 }
 
@@ -63,7 +119,7 @@ export function createAiSdkProvider(config: ProviderConfig): StructuredLLMProvid
   const languageModel = buildLanguageModel(config);
 
   return {
-    name: config.provider,
+    name: resolveApiFormat(config),
     model: config.model,
     async generateStructured<TSchema extends z.ZodTypeAny>(
       params: StructuredGenerateParams<TSchema>,

@@ -60,7 +60,23 @@ export async function saveProjectConfig(
 ): Promise<string> {
   await mkdir(projectDir, { recursive: true });
   const configPath = path.join(projectDir, CONFIG_FILE_NAME);
-  await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
+  // Strip runtime secret keys before writing to disk so secrets never leak into Git
+  const sanitized: ProjectConfig = {
+    ...config,
+    llm: {
+      ...config.llm,
+      apiKey: undefined,
+      bedrock: config.llm.bedrock
+        ? {
+            ...config.llm.bedrock,
+            accessKeyId: undefined,
+            secretAccessKey: undefined,
+            sessionToken: undefined,
+          }
+        : undefined,
+    },
+  };
+  await writeFile(configPath, JSON.stringify(sanitized, null, 2) + '\n', 'utf-8');
   return configPath;
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "@specforge/cli",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Interactive CLI for SpecForge: Single Q&A Agent, Web Studio, and PM-to-SDD pipeline.",
   "type": "module",
   "main": "./dist/bin.js",

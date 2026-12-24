@@ -22,18 +22,67 @@ export type StageId = z.infer<typeof StageIdSchema>;
 export const ProviderNameSchema = z.enum([
   'google',
   'openai',
+  'openai-responses',
   'anthropic',
   'openai-compatible',
+  'azure-openai',
+  'vertex-ai',
+  'bedrock-converse',
+  'ollama-native',
   'mock',
 ]);
 export type ProviderName = z.infer<typeof ProviderNameSchema>;
 
+export const ApiFormatSchema = z.enum([
+  'openai-chat',
+  'openai-responses',
+  'gemini',
+  'anthropic',
+  'azure-openai',
+  'vertex-ai',
+  'bedrock-converse',
+  'ollama-native',
+  'mock',
+]);
+export type ApiFormat = z.infer<typeof ApiFormatSchema>;
+
 export const ProviderConfigSchema = z.object({
   provider: ProviderNameSchema.default('google'),
+  apiFormat: ApiFormatSchema.optional(),
+  preset: z.string().optional(),
   model: z.string().default('gemini-2.5-pro'),
   baseUrl: z.string().optional(),
   apiKeyEnv: z.string().optional(),
+  /** Runtime-only session API key — stripped automatically before saving specforge.config.json. */
+  apiKey: z.string().optional(),
+  headers: z.record(z.string()).optional(),
   temperature: z.number().min(0).max(1).default(0.2),
+  azure: z
+    .object({
+      deployment: z.string().optional(),
+      apiVersion: z.string().default('2024-10-21'),
+    })
+    .optional(),
+  vertex: z
+    .object({
+      projectId: z.string().optional(),
+      location: z.string().default('us-central1'),
+    })
+    .optional(),
+  bedrock: z
+    .object({
+      region: z.string().default('us-east-1'),
+      accessKeyId: z.string().optional(),
+      secretAccessKey: z.string().optional(),
+      sessionToken: z.string().optional(),
+    })
+    .optional(),
+  ollama: z
+    .object({
+      numCtx: z.number().int().min(512).max(262144).default(16384),
+      keepAlive: z.string().default('5m'),
+    })
+    .optional(),
 });
 export type ProviderConfig = z.infer<typeof ProviderConfigSchema>;
 

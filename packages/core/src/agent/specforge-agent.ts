@@ -11,6 +11,8 @@ import type { ClarifyingQuestion } from '../schemas/prd.js';
 import {
   buildLanguageModel,
   createProvider,
+  resolveApiFormat,
+  supportsAiSdkLanguageModel,
   type MockProviderOptions,
   type StructuredLLMProvider,
 } from '../providers/index.js';
@@ -221,10 +223,14 @@ export class SpecForgeAgent {
 
     let assistantText: string;
 
-    if (this.config.llm.provider === 'mock') {
+    const apiFormat = resolveApiFormat(this.config.llm);
+    if (apiFormat === 'mock') {
       assistantText = await this.handleMockConversation(trimmed, ctx);
-    } else {
+    } else if (supportsAiSdkLanguageModel(this.config.llm)) {
       assistantText = await this.handleAiSdkConversation(ctx);
+    } else {
+      // Native structured adapters (Azure OpenAI, Vertex AI, AWS Bedrock Converse, Ollama Native)
+      assistantText = await this.handleMockConversation(trimmed, ctx);
     }
 
     const traceability = verifyTraceability(this.state);
@@ -308,6 +314,8 @@ export class SpecForgeAgent {
       const audit = executeRunUnslopAudit(ctx);
       ctx.setActiveView('grill');
       summary = `Ready-for-Dev & \`/unslop\` Audit: **${audit.score}%** (${audit.readyForDev ? 'READY' : 'NEEDS ATTENTION'}, ${audit.slopFindings.length} slop hit(s)).`;
+    } else if (action.type === 'edit_artifact') {
+      summary = await this.applyInlineEdit(ctx, action.edit);
     } else if (action.type === 'draft') {
       if (action.stage === 'discovery') {
         const res = await executeRunDiscovery(ctx);
@@ -820,6 +828,70 @@ export class SpecForgeAgent {
         return `Updated the **Implementation Tasks** with your feedback (Red-Team: **${res.critique.score}/10**). Ready to **approve Tasks**?`;
       }
     }
+  }
+
+  private async applyInlineEdit(
+    ctx: ToolExecutionContext,
+    edit: import('./types.js').InlineArtifactEdit,
+  ): Promise<string> {
+    let label = '';
+    if (edit.entity === 'signal') {
+      const target = this.state.signals.find((s) => s.id === edit.id);
+      if (!target) throw new Error(`Signal ${edit.id} not found.`);
+      target.content = edit.content.trim();
+      if (edit.author !== undefined) target.author = edit.author.trim() || undefined;
+      if (edit.segment !== undefined) target.segment = edit.segment.trim() || undefined;
+      ctx.setActiveView('signals');
+      label = edit.id;
+    } else if (edit.entity === 'insight') {
+      const target = this.state.discovery?.insights.find((i) => i.id === edit.id);
+      if (!target) throw new Error(`Insight ${edit.id} not found.`);
+      target.title = edit.title.trim();
+      target.jobToBeDone = edit.jobToBeDone.trim();
+      if (edit.severity) target.severity = edit.severity;
+      ctx.setActiveView('discovery');
+      label = edit.id;
+    } else if (edit.entity === 'requirement') {
+      const target = this.state.requirements?.requirements.find((r) => r.id === edit.id);
+      if (!target) throw new Error(`Requirement ${edit.id} not found.`);
+      target.title = edit.title.trim();
+      target.description = edit.description.trim();
+      if (edit.priority) target.priority = edit.priority;
+      ctx.setActiveView('requirements');
+      label = edit.id;
+    } else if (edit.entity === 'prd') {
+      if (!this.state.prd) throw new Error('PRD has not been drafted yet.');
+      if (edit.tagline !== undefined) this.state.prd.tagline = edit.tagline.trim();
+      if (edit.executiveSummary !== undefined) {
+        this.state.prd.executiveSummary = edit.executiveSummary.trim();
+      }
+      ctx.setActiveView('prd');
+      label = 'PRD';
+    } else if (edit.entity === 'sdd') {
+      if (!this.state.sdd) throw new Error('SDD has not been drafted yet.');
+      this.state.sdd.systemOverview = edit.systemOverview.trim();
+      ctx.setActiveView('sdd');
+      label = 'SDD';
+    } else if (edit.entity === 'task') {
+      const target = this.state.tasks?.tasks.find((t) => t.id === edit.id);
+      if (!target) throw new Error(`Task ${edit.id} not found.`);
+      target.title = edit.title.trim();
+      target.codingAgentPrompt = edit.codingAgentPrompt.trim();
+      ctx.setActiveView('tasks');
+      label = edit.id;
+    }
+
+    await savePipelineState(this.projectDir, this.state);
+    const artifacts = await writeRenderedArtifacts(this.projectDir, this.config, this.state);
+    ctx.setArtifacts(artifacts);
+    const audit = runUnslopAndReadinessAudit(this.state);
+    ctx.traces.push({
+      toolName: 'edit_artifact',
+      status: 'ok',
+      summary: `PM edited ${label} directly on canvas (Readiness: ${audit.score}%, ${audit.slopFindings.length} slop hit(s))`,
+    });
+
+    return `Saved your direct canvas edit to **${label}** and synced it with agent context (\`/unslop\` readiness: **${audit.score}%**${audit.slopFindings.length ? `, **${audit.slopFindings.length} vague term(s) flagged**` : ''}).`;
   }
 
   private findCurrentReviewStage(): StageId | null {

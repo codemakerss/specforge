@@ -1,13 +1,19 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import {
+  API_FORMAT_CATALOG,
+  PROVIDER_PRESETS,
   ProjectConfigSchema,
-  ProviderNameSchema,
+  ProviderConfigSchema,
   StageIdSchema,
   SpecForgeAgent,
   loadProjectConfig,
   renderGitHubIssues,
+  resolveApiFormat,
+  testProviderConnection,
   type DashboardAction,
+  type InlineArtifactEdit,
+  type ProviderConfig,
   type ProviderName,
 } from '@specforge/core';
 import { renderAgentStudioHtml } from './ui.js';
@@ -89,6 +95,24 @@ function buildHandoffMarkdown(agent: SpecForgeAgent): string {
   return lines.join('\n');
 }
 
+function sanitizeLlmConfig(llm: ProviderConfig) {
+  return {
+    ...llm,
+    apiFormat: resolveApiFormat(llm),
+    hasApiKey: Boolean(llm.apiKey || (llm.apiKeyEnv && process.env[llm.apiKeyEnv])),
+    apiKey: undefined,
+    bedrock: llm.bedrock
+      ? {
+          region: llm.bedrock.region,
+          hasCredentials: Boolean(
+            (llm.bedrock.accessKeyId && llm.bedrock.secretAccessKey) ||
+              (process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY),
+          ),
+        }
+      : undefined,
+  };
+}
+
 export function createWebRequestHandler(agent: SpecForgeAgent) {
   const html = renderAgentStudioHtml({ standaloneDemo: false });
 
@@ -108,14 +132,25 @@ export function createWebRequestHandler(agent: SpecForgeAgent) {
 
       if (method === 'GET' && url.pathname === '/api/session') {
         await agent.init();
+        const cfg = agent.getConfig();
         sendJson(res, 200, {
-          config: agent.getConfig(),
+          config: { ...cfg, llm: sanitizeLlmConfig(cfg.llm) },
           state: agent.getState(),
           messages: agent.getMessages(),
           traceability: agent.getTraceability(),
           unslop: agent.getUnslopAudit(),
           activeView: agent.getActiveView(),
           artifacts: agent.getArtifacts(),
+        });
+        return;
+      }
+
+      if (method === 'GET' && url.pathname === '/api/providers') {
+        await agent.init();
+        sendJson(res, 200, {
+          formats: API_FORMAT_CATALOG,
+          presets: PROVIDER_PRESETS,
+          current: sanitizeLlmConfig(agent.getConfig().llm),
         });
         return;
       }
@@ -178,6 +213,13 @@ export function createWebRequestHandler(agent: SpecForgeAgent) {
           action = { type: 'answer_grill', answers };
         } else if (type === 'unslop') {
           action = { type: 'unslop' };
+        } else if (type === 'edit_artifact') {
+          const edit = body.edit as InlineArtifactEdit | undefined;
+          if (!edit || typeof edit !== 'object' || typeof edit.entity !== 'string') {
+            sendJson(res, 400, { error: 'Field "edit" with valid "entity" is required.' });
+            return;
+          }
+          action = { type: 'edit_artifact', edit };
         } else {
           sendJson(res, 400, { error: `Unsupported action type: "${type}"` });
           return;
@@ -189,10 +231,37 @@ export function createWebRequestHandler(agent: SpecForgeAgent) {
 
       if (method === 'POST' && url.pathname === '/api/provider') {
         const body = await readJsonBody(req);
-        const provider = ProviderNameSchema.parse(body.provider);
-        const model = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : undefined;
-        agent.setProvider({ provider, ...(model ? { model } : {}) });
-        sendJson(res, 200, { config: agent.getConfig() });
+        const existing = agent.getConfig().llm;
+        const parsed = ProviderConfigSchema.parse({
+          ...existing,
+          ...body,
+          // Keep existing runtime key if user left the key field blank
+          apiKey:
+            typeof body.apiKey === 'string' && body.apiKey.trim()
+              ? body.apiKey.trim()
+              : body.clearApiKey === true
+                ? undefined
+                : existing.apiKey,
+        });
+        agent.setProvider(parsed);
+        const cfg = agent.getConfig();
+        sendJson(res, 200, { config: { ...cfg, llm: sanitizeLlmConfig(cfg.llm) } });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/provider/test') {
+        const body = await readJsonBody(req);
+        const existing = agent.getConfig().llm;
+        const candidate = ProviderConfigSchema.parse({
+          ...existing,
+          ...body,
+          apiKey:
+            typeof body.apiKey === 'string' && body.apiKey.trim()
+              ? body.apiKey.trim()
+              : existing.apiKey,
+        });
+        const result = await testProviderConnection(candidate);
+        sendJson(res, 200, result);
         return;
       }
 

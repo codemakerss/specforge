@@ -51,6 +51,26 @@ export interface SpecForgeAgentOptions {
   mockOptions?: MockProviderOptions;
 }
 
+export type InlineArtifactEdit =
+  | { entity: 'signal'; id: string; content: string; author?: string; segment?: string }
+  | {
+      entity: 'insight';
+      id: string;
+      title: string;
+      jobToBeDone: string;
+      severity?: 'critical' | 'high' | 'medium' | 'low';
+    }
+  | {
+      entity: 'requirement';
+      id: string;
+      title: string;
+      description: string;
+      priority?: 'must-have' | 'should-have' | 'could-have' | 'wont-have';
+    }
+  | { entity: 'prd'; tagline?: string; executiveSummary?: string }
+  | { entity: 'sdd'; systemOverview: string }
+  | { entity: 'task'; id: string; title: string; codingAgentPrompt: string };
+
 export type DashboardAction =
   | { type: 'ingest'; content: string; author?: string; segment?: string }
   | { type: 'draft'; stage: StageId }
@@ -61,4 +81,5 @@ export type DashboardAction =
       type: 'answer_grill';
       answers: Array<{ decisionId: string; answer: string; defer?: boolean }>;
     }
-  | { type: 'unslop' };
+  | { type: 'unslop' }
+  | { type: 'edit_artifact'; edit: InlineArtifactEdit };
